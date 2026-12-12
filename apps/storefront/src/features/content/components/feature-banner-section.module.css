@@ -1,0 +1,111 @@
+.section {
+  width: 100%;
+  max-width: var(--feature-banner-max-width);
+  margin-inline: auto;
+}
+
+.frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1520.8 / 786;
+  overflow: hidden;
+  background-color: #1f1f1f;
+}
+
+.image {
+  object-fit: cover;
+  object-position: center;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 24px 40px;
+  background: var(--color-editorial-scrim);
+}
+
+.contentBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  max-width: var(--feature-banner-content-width);
+  min-height: var(--feature-banner-content-min-height);
+  text-align: center;
+}
+
+.heading {
+  margin: 0;
+  color: var(--color-text-inverse);
+  font-family: var(--font-family-sans);
+  font-size: var(--editorial-split-heading-size);
+  font-weight: 400;
+  line-height: var(--editorial-split-heading-line-height);
+}
+
+.ctaButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--editorial-split-cta-width);
+  height: var(--editorial-split-cta-height);
+  padding: var(--editorial-split-cta-padding);
+  border: 1px solid var(--color-text-inverse);
+  background-color: rgba(0, 0, 0, 0.25);
+  color: var(--color-text-inverse);
+  text-decoration: none;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.ctaButton:hover {
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.ctaButton:focus-visible {
+  outline: var(--focus-outline-width) solid var(--color-text-inverse);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.ctaLabel {
+  font-family: var(--font-family-sans);
+  font-size: var(--editorial-split-cta-font-size);
+  font-weight: 400;
+  line-height: var(--editorial-split-cta-line-height);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctaButton {
+    transition: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .section {
+    max-width: var(--hero-mobile-width);
+  }
+
+  .frame {
+    aspect-ratio: auto;
+    min-height: 360px;
+  }
+
+  .overlay {
+    padding: 0 16px 32px;
+  }
+
+  .contentBox {
+    gap: 14px;
+    min-height: auto;
+  }
+
+  .heading {
+    font-size: var(--editorial-split-heading-size-mobile);
+    line-height: 1.25;
+  }
+}

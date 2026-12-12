@@ -1,0 +1,12 @@
+{
+  "name": "silver-jewellery",
+  "private": true,
+  "workspaces": [
+    "apps/storefront",
+    "packages/design-tokens"
+  ],
+  "scripts": {
+    "dev:storefront": "npm run dev --workspace=apps/storefront",
+    "build:storefront": "npm run build --workspace=apps/storefront"
+  }
+}

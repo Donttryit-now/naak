@@ -1,0 +1,203 @@
+.section {
+  width: 100%;
+  max-width: var(--category-section-max-width);
+  margin-inline: auto;
+  padding-inline: 55px;
+  padding-block-end: 32px;
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--category-header-margin-block) 0;
+  padding-inline: var(--category-item-padding-inline);
+}
+
+.heading {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-section-title);
+  font-weight: 400;
+  line-height: 1.09;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.toggleGroup {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  align-items: center;
+  width: var(--category-toggle-width);
+  height: var(--category-toggle-height-desktop);
+  padding: 4px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 9999px;
+  background-color: var(--color-bg-surface);
+}
+
+.toggleOption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9999px;
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.toggleOptionActive {
+  background-color: var(--color-accent-plum);
+  color: var(--color-text-inverse);
+}
+
+.toggleOption:focus-visible {
+  outline: var(--focus-outline-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.gridItem {
+  padding: 0 var(--category-item-padding-inline);
+}
+
+.card {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}
+
+.card:focus-visible {
+  outline: var(--focus-outline-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.imageWrapper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 260 / 310.86;
+  overflow: hidden;
+  background-color: var(--color-card-backdrop);
+}
+
+.image {
+  object-fit: cover;
+  object-position: center;
+  transition: transform 280ms ease;
+}
+
+.card:hover .image {
+  transform: scale(1.03);
+}
+
+.cardOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-block-end: 16px;
+  background: var(--color-category-scrim);
+}
+
+.cardTitle {
+  margin: 0;
+  padding: var(--category-card-title-padding-top) 0 0;
+  color: var(--color-text-inverse);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.cardTitleText {
+  display: inline-block;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-text-inverse);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggleOption,
+  .image {
+    transition: none;
+  }
+
+  .card:hover .image {
+    transform: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .section {
+    padding-inline: 24px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .section {
+    max-width: var(--hero-mobile-width);
+    padding-inline: 0;
+  }
+
+  .headerRow {
+    flex-direction: column;
+    align-items: center;
+    margin: 16px 0 0;
+    padding-inline: 0;
+  }
+
+  .heading {
+    width: 100%;
+    margin: 0 0 var(--category-title-margin-bottom-mobile);
+    text-align: center;
+  }
+
+  .toggleRow {
+    width: 100%;
+    height: var(--category-toggle-height-mobile);
+    justify-content: center;
+    margin: var(--category-header-margin-block) 0;
+  }
+
+  .toggleGroup {
+    height: var(--category-toggle-height-mobile);
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--category-grid-gap-mobile);
+  }
+
+  .gridItem {
+    padding: 0;
+  }
+}

@@ -1,0 +1,33 @@
+# Code ownership for silver-jewellery monorepo
+# Replace placeholder team handles (@silver-jewellery/*) with your GitHub teams before enabling branch protection.
+
+# Architecture Governance & Rules
+/AGENTS.md                              @silver-jewellery/architecture
+/GEMINI.md                              @silver-jewellery/architecture
+/docs/architecture/                     @silver-jewellery/architecture
+/.github/                               @silver-jewellery/platform
+
+# Applications
+/apps/storefront/                       @silver-jewellery/storefront
+/apps/pos/                              @silver-jewellery/pos
+/apps/admin/                            @silver-jewellery/admin
+/apps/api/                              @silver-jewellery/backend
+
+# Shared Packages
+/packages/api-contracts/                @silver-jewellery/contracts @silver-jewellery/architecture
+/packages/domain/                       @silver-jewellery/architecture
+/packages/api-client/                   @silver-jewellery/platform
+/packages/auth/                         @silver-jewellery/security @silver-jewellery/architecture
+/packages/design-tokens/                @silver-jewellery/design-system
+/packages/ui/                           @silver-jewellery/design-system
+/packages/commerce-ui/                  @silver-jewellery/design-system @silver-jewellery/architecture
+/packages/observability/                @silver-jewellery/platform
+/packages/analytics/                    @silver-jewellery/storefront @silver-jewellery/pos
+/packages/testing/                      @silver-jewellery/qa
+/packages/eslint-config/                @silver-jewellery/architecture
+/packages/typescript-config/            @silver-jewellery/platform
+
+# Cross-App Suites, Docs & Infra
+/tests/                                 @silver-jewellery/qa
+/docs/runbooks/                         @silver-jewellery/platform
+/infra/                                 @silver-jewellery/platform

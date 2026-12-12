@@ -1,0 +1,131 @@
+:root {
+        /* Colors */
+        --color-bg-surface: #ffffff;
+        --color-text-primary: #000000;
+        --color-text-inverse: #ffffff;
+        --color-text-muted: #666666;
+        --color-text-placeholder: #8c8c8c;
+        --color-border-subtle: #e5e5e5;
+        --color-focus-ring: #000000;
+        --color-accent-plum: #331c2e;
+        --color-card-backdrop: #2b1e2e;
+        --color-hero-scrim: linear-gradient(to top,
+                        rgba(0, 0, 0, 0.55) 0%,
+                        rgba(0, 0, 0, 0.18) 50%,
+                        rgba(0, 0, 0, 0) 100%);
+        --color-category-scrim: linear-gradient(to top,
+                        rgba(18, 10, 20, 0.72) 0%,
+                        rgba(18, 10, 20, 0.18) 42%,
+                        rgba(18, 10, 20, 0) 75%);
+
+        /* Typography */
+        --font-family-sans: var(--font-manrope), "Manrope", sans-serif;
+        --font-size-xs: 12px;
+        --font-size-sm: 14px;
+        --font-size-md: 16px;
+        --font-size-section-title: 24px;
+        --font-size-hero-desktop: 42px;
+        --font-size-hero-mobile: 24px;
+
+        /* Storefront Header Layout */
+        --header-max-width: 1520.8px;
+        --header-height: 106px;
+        --header-height-mobile: 60px;
+        --header-padding-block-start: 10px;
+        --header-padding-inline: 100px;
+        --header-padding-block-end: 20px;
+        --header-padding-mobile: 0px 12px;
+
+        /* Storefront Header Search */
+        --search-width: 430px;
+        --search-height: 44.4px;
+        --search-padding-inline-start: 24px;
+        --search-padding-inline-end: 50px;
+        --search-icon-width: 21.5px;
+        --search-icon-height: 24px;
+        --search-clear-width: 32.28px;
+        --search-clear-height: 30px;
+        --search-clear-inset-end: 8px;
+
+        /* Storefront Header Utility Actions */
+        --header-icon-size: 24px;
+        --header-actions-gap: 28px;
+        --header-actions-gap-mobile: 16px;
+        --header-target-min: 32px;
+
+        /* Hero Section */
+        --hero-desktop-width: 1521px;
+        --hero-desktop-height: 712.96px;
+        --hero-mobile-width: 412px;
+        --hero-mobile-height: 392px;
+        --hero-mobile-padding: 0px 10px;
+
+        /* Shop By Category Section */
+        --category-section-max-width: 1521px;
+        --category-header-margin-block: 16px;
+        --category-title-margin-bottom-mobile: 12px;
+        --category-toggle-width: 210px;
+        --category-toggle-height-desktop: 52px;
+        --category-toggle-height-mobile: 40px;
+        --category-item-padding-inline: 11px;
+        --category-grid-gap-mobile: 10px;
+        --category-card-title-padding-top: 20px;
+
+        /* Best Sellers Section */
+        --bestsellers-max-width: 1520.8px;
+        --bestsellers-header-min-height: 70.53px;
+        --bestsellers-title-size: 48px;
+        --bestsellers-title-size-mobile: 30px;
+        --bestsellers-cta-width: 184.4px;
+        --bestsellers-cta-height: 44.38px;
+        --bestsellers-cta-font-size: 17px;
+        --bestsellers-card-info-padding-top: 16px;
+        --bestsellers-card-info-min-height: 69.6px;
+        --bestsellers-grid-gap: 20px;
+        --bestsellers-grid-gap-mobile: 12px;
+
+        /* Editorial Split Section */
+        --editorial-split-max-width: 1520.8px;
+        --editorial-split-heading-size: 41.8515px;
+        --editorial-split-heading-line-height: 54.41px;
+        --editorial-split-heading-size-mobile: 28px;
+        --editorial-split-cta-width: 141.98px;
+        --editorial-split-cta-height: 46.58px;
+        --editorial-split-cta-padding: 7.894px 14.801px;
+        --editorial-split-cta-font-size: 18px;
+        --editorial-split-cta-line-height: 28.8px;
+        --color-editorial-scrim: linear-gradient(to top,
+                        rgba(0, 0, 0, 0.52) 0%,
+                        rgba(0, 0, 0, 0.14) 38%,
+                        rgba(0, 0, 0, 0) 70%);
+
+        /* Feature Banner Section */
+        --feature-banner-max-width: 1520.8px;
+        --feature-banner-content-width: 380.14px;
+        --feature-banner-content-min-height: 119.01px;
+
+        /* Gift for Relation Section */
+        --gift-relation-max-width: 1520.8px;
+        --gift-relation-height-desktop: 712px;
+
+  /* Product Card Hover & Quick View Modal */
+  --card-quickview-height: 50px;
+  --card-addtocart-height: 41.6px;
+  --card-addtocart-padding: 8px 15px;
+  --card-addtocart-color: #262626;
+  --quickview-width: 950px;
+  --quickview-height: 592px;
+  --quickview-media-col-width: 475px;
+  --quickview-media-width: 460px;
+  --quickview-media-height: 613px;
+  --quickview-media-padding: 0px 15px 0px 0px;
+  --quickview-title-size: 16px;
+  --quickview-price-size: 22px;
+  --quickview-price-margin: 0px 0px 20px;
+  --quickview-meta-color: #878787;
+  --quickview-meta-margin: 0px 0px 5px;
+
+        /* Focus */
+        --focus-outline-width: 2px;
+        --focus-outline-offset: 3px;
+}
