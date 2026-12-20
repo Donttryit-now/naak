@@ -1,5 +1,29 @@
 @import "../../../../packages/design-tokens/src/tokens.css";
 
+:root {
+  --admin-bg: #fafafa;
+  --admin-surface: #ffffff;
+  --admin-surface-muted: #f4f4f5;
+  --admin-border: #e4e4e7;
+  --admin-border-strong: #d4d4d8;
+  --admin-ink: #0b0c10;
+  --admin-ink-muted: #52525b;
+  --admin-ink-subtle: #71717a;
+  --admin-sidebar-bg: #0b0c10;
+  --admin-sidebar-border: rgba(255, 255, 255, 0.09);
+  --admin-accent: #18181b;
+  --admin-platinum: #c0c4cc;
+  --admin-success-bg: #ecfdf5;
+  --admin-success-ink: #065f46;
+  --admin-success-border: #a7f3d0;
+  --admin-warn-bg: #fffbeb;
+  --admin-warn-ink: #92400e;
+  --admin-warn-border: #fde68a;
+  --admin-danger-bg: #fef2f2;
+  --admin-danger-ink: #991b1b;
+  --admin-danger-border: #fecaca;
+}
+
 *,
 *::before,
 *::after {
@@ -10,9 +34,10 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background-color: #f8f9fa;
-  color: #111827;
-  font-family: var(--font-family-sans), system-ui, -apple-system, sans-serif;
+  background-color: var(--admin-bg);
+  color: var(--admin-ink);
+  font-family: var(--font-manrope), var(--font-family-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 a {
@@ -21,6 +46,109 @@ a {
 
 button,
 input,
-select {
+select,
+textarea {
   font-family: inherit;
+}
+
+.admin-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-card {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+}
+
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink-muted);
+  white-space: nowrap;
+}
+
+.admin-badge-ok {
+  background: var(--admin-success-bg);
+  color: var(--admin-success-ink);
+  border-color: var(--admin-success-border);
+}
+
+.admin-badge-warn {
+  background: var(--admin-warn-bg);
+  color: var(--admin-warn-ink);
+  border-color: var(--admin-warn-border);
+}
+
+.admin-badge-danger {
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-ink);
+  border-color: var(--admin-danger-border);
+}
+
+.admin-input {
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--admin-ink);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+
+.admin-input:focus {
+  border-color: var(--admin-ink);
+}
+
+.admin-btn-primary {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 6px;
+  border: 1px solid var(--admin-ink);
+  background: var(--admin-ink);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+
+.admin-btn-primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.admin-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-btn-outline {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--admin-border-strong);
+  background: #ffffff;
+  color: var(--admin-ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.admin-btn-outline:hover:not(:disabled) {
+  background: var(--admin-surface-muted);
+}
+
+.admin-btn-outline:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

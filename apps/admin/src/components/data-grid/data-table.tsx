@@ -12,13 +12,12 @@ export function DataTable({
   if (rows.length === 0) {
     return (
       <div
+        className="admin-card"
         style={{
-          background: "#ffffff",
-          border: "1px solid #e5e7eb",
-          borderRadius: 8,
-          padding: 24,
-          color: "#6b7280",
-          fontSize: 14,
+          padding: "32px 24px",
+          color: "var(--admin-ink-subtle)",
+          fontSize: 13,
+          textAlign: "center",
         }}
       >
         {emptyText}
@@ -27,25 +26,32 @@ export function DataTable({
   }
 
   return (
-    <div
-      style={{
-        background: "#ffffff",
-        border: "1px solid #e5e7eb",
-        borderRadius: 8,
-        overflowX: "auto",
-      }}
-    >
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+    <div className="admin-card" style={{ overflowX: "auto" }}>
+      <table
+        style={{
+          width: "100%",
+          borderCollapse: "collapse",
+          fontSize: 13,
+        }}
+      >
         <thead>
-          <tr style={{ background: "#f9fafb", borderBottom: "1px solid #e5e7eb" }}>
+          <tr
+            style={{
+              background: "var(--admin-surface-muted)",
+              borderBottom: "1px solid var(--admin-border)",
+            }}
+          >
             {headers.map((h) => (
               <th
                 key={h}
                 style={{
                   textAlign: "left",
-                  padding: "12px 14px",
+                  padding: "11px 16px",
+                  fontSize: 11,
                   fontWeight: 600,
-                  color: "#374151",
+                  letterSpacing: "0.05em",
+                  textTransform: "uppercase",
+                  color: "var(--admin-ink-muted)",
                   whiteSpace: "nowrap",
                 }}
               >
@@ -56,9 +62,25 @@ export function DataTable({
         </thead>
         <tbody>
           {rows.map((cells, idx) => (
-            <tr key={idx} style={{ borderBottom: "1px solid #f3f4f6" }}>
+            <tr
+              key={idx}
+              style={{
+                borderBottom:
+                  idx === rows.length - 1
+                    ? "none"
+                    : "1px solid var(--admin-border)",
+              }}
+            >
               {cells.map((cell, cIdx) => (
-                <td key={cIdx} style={{ padding: "12px 14px", verticalAlign: "top" }}>
+                <td
+                  key={cIdx}
+                  className="admin-tabular"
+                  style={{
+                    padding: "13px 16px",
+                    verticalAlign: "middle",
+                    color: "var(--admin-ink)",
+                  }}
+                >
                   {cell}
                 </td>
               ))}

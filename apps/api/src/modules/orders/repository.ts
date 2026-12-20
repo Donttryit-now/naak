@@ -77,6 +77,25 @@ export async function listOrdersPageForCustomer(args: {
     .limit(args.limitPlusOne);
 }
 
+/**
+ * Keyset-paginated admin order list across all customers.
+ */
+export async function listOrdersPageForAdmin(args: {
+  readonly db: CoreDb;
+  readonly limitPlusOne: number;
+  readonly cursor: KeysetSortTuple | null;
+}): Promise<OrderRow[]> {
+  const seekCondition = args.cursor
+    ? sql`(${orders.createdAtMs}, ${orders.id}) < (${args.cursor.sortMs}, ${args.cursor.id})`
+    : undefined;
+
+  const base = args.db.select().from(orders);
+  const filtered = seekCondition ? base.where(seekCondition) : base;
+  return filtered
+    .orderBy(desc(orders.createdAtMs), desc(orders.id))
+    .limit(args.limitPlusOne);
+}
+
 export async function countOrderItemsForOrders(
   db: CoreDb,
   orderIds: readonly string[]

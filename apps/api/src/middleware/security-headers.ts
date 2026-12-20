@@ -3,6 +3,7 @@ import type { AppEnv } from "../bindings";
 import { AppError } from "../lib/errors";
 
 const MAX_JSON_BODY_BYTES = 64 * 1024; // 64 KB hard payload cap on JSON routes
+const MAX_MEDIA_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB hard payload cap on direct image upload
 
 const ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const ALLOWED_HEADERS =
@@ -78,23 +79,24 @@ export const securityHeadersMiddleware = createMiddleware<AppEnv>(
       return c.body(null, 204);
     }
 
-    // Enforce 64 KB payload size cap on mutating / body-carrying requests
+    // Enforce payload size cap (64 KB default, 5 MB on direct R2 image upload)
     if (
       c.req.method !== "GET" &&
       c.req.method !== "HEAD" &&
       c.req.method !== "OPTIONS"
     ) {
+      const maxBodyBytes =
+        url.pathname === "/v1/admin/media/upload"
+          ? MAX_MEDIA_UPLOAD_BYTES
+          : MAX_JSON_BODY_BYTES;
       const contentLengthHeader = c.req.header("content-length");
       if (contentLengthHeader) {
         const declaredBytes = Number.parseInt(contentLengthHeader, 10);
-        if (
-          !Number.isNaN(declaredBytes) &&
-          declaredBytes > MAX_JSON_BODY_BYTES
-        ) {
+        if (!Number.isNaN(declaredBytes) && declaredBytes > maxBodyBytes) {
           throw new AppError(
             413,
             "PAYLOAD_TOO_LARGE",
-            `Request payload exceeds ${String(MAX_JSON_BODY_BYTES)} byte limit`
+            `Request payload exceeds ${String(maxBodyBytes)} byte limit`
           );
         }
       }
@@ -112,12 +114,12 @@ export const securityHeadersMiddleware = createMiddleware<AppEnv>(
                 break;
               }
               totalBytes += chunk.value.byteLength;
-              if (totalBytes > MAX_JSON_BODY_BYTES) {
+              if (totalBytes > maxBodyBytes) {
                 await reader.cancel();
                 throw new AppError(
                   413,
                   "PAYLOAD_TOO_LARGE",
-                  `Request payload exceeds ${String(MAX_JSON_BODY_BYTES)} byte limit`
+                  `Request payload exceeds ${String(maxBodyBytes)} byte limit`
                 );
               }
             }

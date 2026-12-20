@@ -19,22 +19,22 @@
 		}
 	},
 	"vars": {
-		"ENVIRONMENT": "development",
-		"DOCS_ENABLED": "true",
-		"CORS_ALLOWED_ORIGINS": "http://localhost:3000,http://localhost:3001,http://localhost:3002",
+		"ENVIRONMENT": "production",
+		"DOCS_ENABLED": "false",
+		"CORS_ALLOWED_ORIGINS": "https://silver-jewellery-storefront.sgms66501.workers.dev,https://silver-jewellery-admin.sgms66501.workers.dev",
 		"DEFAULT_SYSTEM_FLAGS_JSON": "{\"checkoutEnabled\":true,\"codGlobalEnabled\":true,\"maintenanceMode\":false,\"maintenanceBanner\":null}"
 	},
 	"d1_databases": [
 		{
 			"binding": "DB_CORE",
 			"database_name": "silver-jewellery-core",
-			"database_id": "ae879074-3edf-44ba-a9a1-8293dc0f775d",
+			"database_id": "0caf4197-4153-4eaf-a535-fd994eabe505",
 			"migrations_dir": "src/db/migrations-core"
 		},
 		{
 			"binding": "DB_OPS_AUDIT",
 			"database_name": "silver-jewellery-ops-audit",
-			"database_id": "ea7d9374-c7f0-4b65-a880-41880787af39",
+			"database_id": "efeefc10-0e13-42f2-88bc-91e5fead1ed3",
 			"migrations_dir": "src/db/migrations-ops"
 		}
 	],

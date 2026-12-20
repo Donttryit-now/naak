@@ -42,67 +42,115 @@ export default function AdminLoginPage() {
         alignItems: "center",
         justifyContent: "center",
         padding: 24,
+        background:
+          "radial-gradient(circle at top, #f4f4f5 0%, #fafafa 48%, #f1f1f3 100%)",
       }}
     >
       <form
         onSubmit={(e) => void handleSubmit(e)}
+        className="admin-card"
         style={{
           width: "100%",
-          maxWidth: 400,
-          background: "#ffffff",
-          border: "1px solid #e5e7eb",
-          borderRadius: 10,
-          padding: 32,
+          maxWidth: 420,
+          padding: 36,
           display: "flex",
           flexDirection: "column",
-          gap: 16,
+          gap: 18,
+          boxShadow: "0 12px 32px rgba(11, 12, 16, 0.06)",
         }}
       >
-        <div>
-          <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 600 }}>
-            Silver Admin Sign In
+        <div
+          style={{
+            borderBottom: "1px solid var(--admin-border)",
+            paddingBottom: 16,
+          }}
+        >
+          <div
+            style={{
+              fontSize: 11,
+              fontWeight: 700,
+              letterSpacing: "0.14em",
+              textTransform: "uppercase",
+              color: "var(--admin-ink-subtle)",
+              marginBottom: 8,
+            }}
+          >
+            Silver Atelier · Back Office
+          </div>
+          <h1
+            style={{
+              margin: "0 0 4px",
+              fontSize: 22,
+              fontWeight: 600,
+              letterSpacing: "-0.02em",
+            }}
+          >
+            Staff Sign In
           </h1>
-          <p style={{ margin: 0, fontSize: 13, color: "#6b7280" }}>
-            Staff operations portal (Cloudflare D1 RBAC)
+          <p style={{ margin: 0, fontSize: 13, color: "var(--admin-ink-subtle)" }}>
+            Protected by RBAC, rate limiting, and HttpOnly edge sessions.
           </p>
         </div>
 
-        <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-          <span>Staff Email</span>
+        <label
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+            fontSize: 12,
+            fontWeight: 500,
+            color: "var(--admin-ink-muted)",
+          }}
+        >
+          <span>Work Email</span>
           <input
             type="email"
             required
+            autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="owner@silverstore.in"
-            style={{
-              height: 40,
-              padding: "0 12px",
-              border: "1px solid #d1d5db",
-              borderRadius: 6,
-            }}
+            className="admin-input"
+            style={{ height: 42 }}
           />
         </label>
 
-        <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+        <label
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+            fontSize: 12,
+            fontWeight: 500,
+            color: "var(--admin-ink-muted)",
+          }}
+        >
           <span>Password</span>
           <input
             type="password"
             required
+            autoComplete="current-password"
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            style={{
-              height: 40,
-              padding: "0 12px",
-              border: "1px solid #d1d5db",
-              borderRadius: 6,
-            }}
+            className="admin-input"
+            style={{ height: 42 }}
           />
         </label>
 
         {errorMsg ? (
-          <p role="alert" style={{ margin: 0, color: "#b91c1c", fontSize: 13 }}>
+          <p
+            role="alert"
+            style={{
+              margin: 0,
+              padding: "10px 12px",
+              borderRadius: 6,
+              background: "var(--admin-danger-bg)",
+              border: "1px solid var(--admin-danger-border)",
+              color: "var(--admin-danger-ink)",
+              fontSize: 12,
+            }}
+          >
             {errorMsg}
           </p>
         ) : null}
@@ -110,17 +158,10 @@ export default function AdminLoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          style={{
-            height: 42,
-            borderRadius: 6,
-            border: 0,
-            background: "#111827",
-            color: "#ffffff",
-            fontWeight: 500,
-            cursor: "pointer",
-          }}
+          className="admin-btn-primary"
+          style={{ height: 42, marginTop: 4 }}
         >
-          {submitting ? "Signing in..." : "Sign In"}
+          {submitting ? "Verifying credentials..." : "Sign In to Console"}
         </button>
       </form>
     </main>

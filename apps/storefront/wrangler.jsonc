@@ -23,7 +23,8 @@
     }
   },
   "vars": {
-    "API_BASE_URL": "https://silver-jewellery-api.silverstore.workers.dev",
-    "NEXT_PUBLIC_API_BASE_URL": "https://silver-jewellery-api.silverstore.workers.dev"
+    "API_BASE_URL": "https://silver-jewellery-api.sgms66501.workers.dev",
+    "NEXT_PUBLIC_API_BASE_URL": "https://silver-jewellery-api.sgms66501.workers.dev",
+    "NEXT_PUBLIC_MEDIA_BASE_URL": "https://silver-jewellery-api.sgms66501.workers.dev/v1/media"
   }
 }

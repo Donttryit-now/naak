@@ -14,6 +14,7 @@ import {
 } from "@silver/api-contracts";
 import type { AppEnv } from "../../bindings";
 import { createRequestCoreDb } from "../../db/core-client";
+import { appendAuditLog } from "../../lib/audit-chain";
 import { loadKeyring } from "../../lib/crypto-keyring";
 import { resolveWithEdgeSwr } from "../../lib/edge-cache";
 import { AppError } from "../../lib/errors";
@@ -326,5 +327,104 @@ export function registerCatalogueRoutes(app: OpenAPIHono<AppEnv>): void {
       validateResponseContract(c, AdminProductMutationResponseSchema, updated),
       201
     );
+  });
+
+  // ---- Native R2 Direct Image Upload (Staff) + Allowlisted Public Read ----
+  const DIRECT_IMAGE_EXT: Readonly<Record<string, string>> = {
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/avif": "avif"
+  };
+
+  function hasValidImageMagic(bytes: Uint8Array, mime: string): boolean {
+    if (bytes.byteLength < 12) return false;
+    if (mime === "image/jpeg") {
+      return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    }
+    if (mime === "image/webp") {
+      return (
+        bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+        bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+      );
+    }
+    if (mime === "image/avif") {
+      return bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70;
+    }
+    return false;
+  }
+
+  app.use(
+    "/v1/admin/media/upload",
+    requireStaff({
+      allowedRoles: ["OWNER", "ADMIN", "CATALOGUE_MANAGER", "DISPATCH_STAFF"]
+    })
+  );
+
+  app.post("/v1/admin/media/upload", async (c) => {
+    const staff = c.get("authStaff");
+    if (!staff) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required");
+    }
+    const contentType = (c.req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    const ext = DIRECT_IMAGE_EXT[contentType];
+    if (!ext) {
+      throw new AppError(400, "VALIDATION_ERROR", "Only image/jpeg, image/webp, and image/avif are allowed");
+    }
+    const purpose = c.req.query("purpose") === "COLLECTION_HERO" ? "COLLECTION_HERO" : "PRODUCT_MEDIA";
+    const folder = purpose === "COLLECTION_HERO" ? "collections" : "products";
+    const buffer = await c.req.arrayBuffer();
+    if (buffer.byteLength < 1 || buffer.byteLength > 5 * 1024 * 1024) {
+      throw new AppError(400, "VALIDATION_ERROR", "Image size must be between 1 byte and 5 MB");
+    }
+    if (!hasValidImageMagic(new Uint8Array(buffer), contentType)) {
+      throw new AppError(400, "VALIDATION_ERROR", "Uploaded file does not match its declared image type");
+    }
+    const r2Key = `${folder}/${crypto.randomUUID()}.${ext}`;
+    await c.env.MEDIA_BUCKET.put(r2Key, buffer, {
+      httpMetadata: {
+        contentType,
+        cacheControl: "public, max-age=31536000, immutable"
+      }
+    });
+    await appendAuditLog(c.env.DB_OPS_AUDIT, {
+      actorType: "STAFF",
+      actorId: staff.staffId,
+      action: "MEDIA_UPLOADED_DIRECT",
+      entityType: "media_uploads",
+      entityId: r2Key,
+      after: { r2Key, mimeType: contentType, bytes: buffer.byteLength, purpose },
+      requestId: c.get("requestId"),
+      nowMs: Date.now()
+    });
+    return c.json(
+      { r2Key, mimeType: contentType, bytes: buffer.byteLength, publicPath: `/v1/media/${r2Key}` },
+      201
+    );
+  });
+
+  app.get("/v1/media/*", async (c) => {
+    const pathname = new URL(c.req.url).pathname;
+    const key = decodeURIComponent(pathname.replace(/^\/v1\/media\//, ""));
+    if (
+      !key ||
+      key.includes("..") ||
+      (!key.startsWith("products/") && !key.startsWith("collections/"))
+    ) {
+      throw new AppError(404, "NOT_FOUND", "Media object not found");
+    }
+    const obj = await c.env.MEDIA_BUCKET.get(key);
+    if (!obj) {
+      throw new AppError(404, "NOT_FOUND", "Media object not found");
+    }
+    return new Response(obj.body, {
+      status: 200,
+      headers: {
+        "Content-Type": obj.httpMetadata?.contentType || "application/octet-stream",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "X-Content-Type-Options": "nosniff",
+        "ETag": obj.httpEtag
+      }
+    });
   });
 }

@@ -1,6 +1,9 @@
 import {
+  attachAdminProductMedia,
   createAdminProduct,
+  createAdminShipment,
   getCurrentRates,
+  listAdminOrders,
   listAdminStores,
   listAuditLogs,
   listCategories,
@@ -12,6 +15,7 @@ import {
 } from "@silver/api-client";
 import type {
   AdminIbjaRateLockRequest,
+  AttachProductMediaRequest,
   CreateAdminProductRequest,
   RequestMediaUploadUrl,
   SetInventoryBalanceRequest,
@@ -95,4 +99,28 @@ export async function fetchAuditLogsAuthorized(limit = 30) {
 export async function verifyAuditChainAuthorized() {
   const accessToken = await requireStaffToken();
   return (await verifyAuditChain(createAdminApiConfig({ accessToken }))).data;
+}
+
+export async function fetchAdminOrdersAuthorized(limit = 30) {
+  const accessToken = await requireStaffToken();
+  return (await listAdminOrders(createAdminApiConfig({ accessToken }), { limit })).data;
+}
+
+export async function createShipmentAuthorized(orderId: string) {
+  const accessToken = await requireStaffToken();
+  return (await createAdminShipment(createAdminApiConfig({ accessToken }), { orderId })).data;
+}
+
+export async function attachProductMediaAuthorized(
+  productId: string,
+  body: AttachProductMediaRequest
+) {
+  const accessToken = await requireStaffToken();
+  return (
+    await attachAdminProductMedia(
+      createAdminApiConfig({ accessToken }),
+      productId,
+      body
+    )
+  ).data;
 }

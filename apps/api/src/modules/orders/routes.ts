@@ -8,14 +8,29 @@ import type { AppEnv } from "../../bindings";
 import { createRequestCoreDb } from "../../db/core-client";
 import { AppError } from "../../lib/errors";
 import { errRes, jsonRes } from "../../lib/openapi-helpers";
-import { requireCustomer } from "../../middleware/auth-guard";
+import { requireCustomer, requireStaff } from "../../middleware/auth-guard";
 import { validateResponseContract } from "../../middleware/response-contract";
 import { CanonicalInvoicePacketSchema } from "../invoicing/archive";
 import {
   getCustomerOrderDetail,
   getCustomerOrderInvoicePacket,
+  listAdminOrders,
   listCustomerOrders
 } from "./service";
+
+export const listAdminOrdersRoute = createRoute({
+  method: "get",
+  path: "/v1/admin/orders",
+  tags: ["Admin Orders"],
+  summary: "List all orders (staff)",
+  request: { query: OrderListQuerySchema },
+  responses: {
+    200: jsonRes(OrderPageResponseSchema),
+    400: errRes(),
+    401: errRes(),
+    403: errRes()
+  }
+});
 
 export const listCustomerOrdersRoute = createRoute({
   method: "get",
@@ -64,8 +79,34 @@ export const getCustomerOrderInvoiceRoute = createRoute({
 });
 
 export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
+  app.use(
+    "/v1/admin/orders",
+    requireStaff({
+      allowedRoles: [
+        "OWNER",
+        "ADMIN",
+        "STORE_MANAGER",
+        "DISPATCH_STAFF",
+        "AUDITOR"
+      ]
+    })
+  );
   app.use("/v1/orders", requireCustomer());
   app.use("/v1/orders/*", requireCustomer());
+
+  app.openapi(listAdminOrdersRoute, async (c) => {
+    const staff = c.get("authStaff");
+    if (!staff) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required");
+    }
+    const query = c.req.valid("query");
+    const db = createRequestCoreDb(c);
+    const page = await listAdminOrders({ env: c.env, db, query });
+    return c.json(
+      validateResponseContract(c, OrderPageResponseSchema, page),
+      200
+    );
+  });
 
   app.openapi(listCustomerOrdersRoute, async (c) => {
     const auth = c.get("authCustomer");

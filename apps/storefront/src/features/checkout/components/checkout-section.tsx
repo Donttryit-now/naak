@@ -22,6 +22,60 @@ function formatInrPaise(amountMinor: number): string {
     .replace(/\.00$/, "");
 }
 
+type CashfreeInstance = {
+  checkout: (options: {
+    paymentSessionId: string;
+    redirectTarget?: "_self" | "_blank" | "_modal";
+  }) => Promise<{ error?: { message?: string } } | void>;
+};
+
+type CashfreeGlobal = (options: { mode: "sandbox" | "production" }) => CashfreeInstance;
+
+declare global {
+  interface Window {
+    Cashfree?: CashfreeGlobal;
+  }
+}
+
+let cashfreeSdkPromise: Promise<CashfreeGlobal> | null = null;
+
+function loadCashfreeSdk(): Promise<CashfreeGlobal> {
+  if (typeof window !== "undefined" && window.Cashfree) {
+    return Promise.resolve(window.Cashfree);
+  }
+  if (cashfreeSdkPromise) {
+    return cashfreeSdkPromise;
+  }
+  cashfreeSdkPromise = new Promise<CashfreeGlobal>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://sdk.cashfree.com/js/v3/cashfree.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => {
+        if (window.Cashfree) resolve(window.Cashfree);
+        else reject(new Error("Cashfree SDK failed to initialise."));
+      });
+      existing.addEventListener("error", () =>
+        reject(new Error("Unable to load Cashfree payment SDK."))
+      );
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+    script.async = true;
+    script.onload = () => {
+      if (window.Cashfree) resolve(window.Cashfree);
+      else reject(new Error("Cashfree SDK failed to initialise."));
+    };
+    script.onerror = () => {
+      cashfreeSdkPromise = null;
+      reject(new Error("Unable to load Cashfree payment SDK."));
+    };
+    document.head.appendChild(script);
+  });
+  return cashfreeSdkPromise;
+}
+
 export function CheckoutSection() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -190,12 +244,41 @@ export function CheckoutSection() {
       const data = (await res.json()) as {
         sessionId?: string;
         status?: string;
+        paymentSessionId?: string | null;
+        orderId?: string | null;
         error?: { message?: string };
       };
       if (!res.ok) {
         setErrorMsg(data.error?.message ?? "Payment initiation failed.");
         return;
       }
+
+      if (data.status === "AWAITING_PAYMENT" && data.paymentSessionId) {
+        try {
+          const CashfreeFactory = await loadCashfreeSdk();
+          const mode =
+            process.env.NEXT_PUBLIC_CASHFREE_ENV === "production"
+              ? "production"
+              : "sandbox";
+          const cashfree = CashfreeFactory({ mode });
+          const result = await cashfree.checkout({
+            paymentSessionId: data.paymentSessionId,
+            redirectTarget: "_self",
+          });
+          if (result && result.error?.message) {
+            setErrorMsg(result.error.message);
+          }
+          return;
+        } catch (err) {
+          setErrorMsg(
+            err instanceof Error
+              ? err.message
+              : "Unable to open payment gateway. Please try again."
+          );
+          return;
+        }
+      }
+
       window.dispatchEvent(new Event("sj:cart-updated"));
       router.push(
         `/checkout/confirmation?sessionId=${encodeURIComponent(session.id)}`

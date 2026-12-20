@@ -7,10 +7,14 @@ import type {
   AuditLogPageResponse,
   AuditLogQuery,
   CreateAdminProductRequest,
+  CreateShipmentRequest,
   InventoryBalanceDto,
   MediaUploadUrlResponse,
+  OrderListQuery,
+  OrderPageResponse,
   RequestMediaUploadUrl,
   SetInventoryBalanceRequest,
+  ShipmentDto,
   StaffAuthSessionResponse,
   StaffLoginRequest,
   StaffProfile,
@@ -161,4 +165,28 @@ export function verifyAuditChain(
   config: ApiClientConfig
 ): Promise<ApiResponse<AuditChainVerifyResponse>> {
   return apiRequest<AuditChainVerifyResponse>("/v1/admin/audit/verify", config);
+}
+
+export function listAdminOrders(
+  config: ApiClientConfig,
+  query: Partial<OrderListQuery> = {}
+): Promise<ApiResponse<OrderPageResponse>> {
+  const params = new URLSearchParams();
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.cursor) params.set("cursor", query.cursor);
+  const qs = params.toString();
+  return apiRequest<OrderPageResponse>(
+    `/v1/admin/orders${qs ? `?${qs}` : ""}`,
+    config
+  );
+}
+
+export function createAdminShipment(
+  config: ApiClientConfig,
+  body: CreateShipmentRequest
+): Promise<ApiResponse<ShipmentDto>> {
+  return apiRequest<ShipmentDto>("/v1/shipping/shipments", config, {
+    method: "POST",
+    body,
+  });
 }

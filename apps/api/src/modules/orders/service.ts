@@ -18,29 +18,24 @@ import {
   countOrderItemsForOrders,
   findOrderByIdForCustomer,
   listOrderLinesByOrderId,
+  listOrdersPageForAdmin,
   listOrdersPageForCustomer,
   listPaymentsByOrderId
 } from "./repository";
 
-export async function listCustomerOrders(args: {
+async function buildOrderPage(args: {
   readonly env: WorkerBindings;
   readonly db: CoreDb;
-  readonly customerId: string;
+  readonly cursorScope: string;
   readonly query: OrderListQuery;
+  readonly fetchRows: (cursor: Awaited<ReturnType<typeof decodeKeysetCursor>> | null) => Promise<Awaited<ReturnType<typeof listOrdersPageForCustomer>>>;
 }): Promise<OrderPageResponse> {
   const keyring = await loadKeyring(args.env.KEYRING_JSON);
-  const cursorScope = `orders:${args.customerId}`;
   const cursor = args.query.cursor
-    ? await decodeKeysetCursor(keyring, cursorScope, args.query.cursor)
+    ? await decodeKeysetCursor(keyring, args.cursorScope, args.query.cursor)
     : null;
 
-  const rows = await listOrdersPageForCustomer({
-    db: args.db,
-    customerId: args.customerId,
-    limitPlusOne: args.query.limit + 1,
-    cursor
-  });
-
+  const rows = await args.fetchRows(cursor);
   const hasMore = rows.length > args.query.limit;
   const slice = hasMore ? rows.slice(0, args.query.limit) : rows;
   const itemCounts = await countOrderItemsForOrders(
@@ -55,13 +50,53 @@ export async function listCustomerOrders(args: {
   const last = slice[slice.length - 1];
   const nextCursor =
     hasMore && last
-      ? await encodeKeysetCursor(keyring, cursorScope, {
+      ? await encodeKeysetCursor(keyring, args.cursorScope, {
           sortMs: last.createdAtMs,
           id: last.id
         })
       : null;
 
   return { items, nextCursor, hasMore };
+}
+
+export async function listCustomerOrders(args: {
+  readonly env: WorkerBindings;
+  readonly db: CoreDb;
+  readonly customerId: string;
+  readonly query: OrderListQuery;
+}): Promise<OrderPageResponse> {
+  return buildOrderPage({
+    env: args.env,
+    db: args.db,
+    cursorScope: `orders:${args.customerId}`,
+    query: args.query,
+    fetchRows: (cursor) =>
+      listOrdersPageForCustomer({
+        db: args.db,
+        customerId: args.customerId,
+        limitPlusOne: args.query.limit + 1,
+        cursor
+      })
+  });
+}
+
+export async function listAdminOrders(args: {
+  readonly env: WorkerBindings;
+  readonly db: CoreDb;
+  readonly query: OrderListQuery;
+}): Promise<OrderPageResponse> {
+  return buildOrderPage({
+    env: args.env,
+    db: args.db,
+    cursorScope: "admin:orders",
+    query: args.query,
+    fetchRows: (cursor) =>
+      listOrdersPageForAdmin({
+        db: args.db,
+        limitPlusOne: args.query.limit + 1,
+        cursor
+      })
+  });
 }
 
 export async function getCustomerOrderDetail(args: {
