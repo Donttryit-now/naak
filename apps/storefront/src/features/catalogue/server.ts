@@ -9,6 +9,11 @@ import {
   fetchPublicCategories,
   fetchPublicCollections,
 } from "../../lib/server/dal/public/catalogue";
+import { fetchPublicContentMap } from "../../lib/server/dal/public/content";
+
+function cmsStr(val: unknown, fallback: string): string {
+  return typeof val === "string" && val.trim().length > 0 ? val : fallback;
+}
 import type {
   BestSellerProductViewModel,
   BestSellersViewModel,
@@ -65,8 +70,11 @@ async function loadCatalogueWithCategories(): Promise<{
 }
 
 export async function getShopByCategoryData(): Promise<ShopByCategoryViewModel> {
-  return {
-    heading: "SHOP BY CATEGORY",
+  const cmsMap = await fetchPublicContentMap();
+  const cms = cmsMap.get("home-categories")?.payload ?? {};
+  const cmsItems = Array.isArray(cms.items) ? (cms.items as Array<Record<string, unknown>>) : [];
+  const base: ShopByCategoryViewModel = {
+    heading: cmsStr(cms.heading, "SHOP BY CATEGORY"),
     categories: [
       {
         id: "cat-jewellery",
@@ -184,13 +192,30 @@ export async function getShopByCategoryData(): Promise<ShopByCategoryViewModel> 
       },
     ],
   };
+
+  return {
+    heading: base.heading,
+    categories: base.categories.map((cat) => {
+      const over = cmsItems.find((item) => item?.slug === cat.slug || item?.id === cat.id);
+      if (!over) return cat;
+      return {
+        ...cat,
+        label: cmsStr(over.label, cat.label),
+        href: cmsStr(over.href, cat.href),
+        imageSrc: resolveMediaUrl(
+          typeof over.imageSrc === "string" ? over.imageSrc : null,
+          cat.imageSrc
+        ),
+      };
+    }),
+  };
 }
 
 export async function getShopByGenderData(): Promise<ShopByGenderViewModel> {
-  return {
-    heading: "Shop by Gender",
-    description: "Perfect jewellery for Women, Men, Kids",
-    items: [
+  const cmsMap = await fetchPublicContentMap();
+  const cms = cmsMap.get("home-gender")?.payload ?? {};
+  const cmsItems = Array.isArray(cms.items) ? (cms.items as Array<Record<string, unknown>>) : [];
+  const defaults = [
       {
         id: "gender-women",
         slug: "women",
@@ -215,16 +240,31 @@ export async function getShopByGenderData(): Promise<ShopByGenderViewModel> {
         imageAlt: "925 sterling silver jewellery for kids",
         href: "/categories/kids",
       },
-    ],
+  ];
+  return {
+    heading: cmsStr(cms.heading, "Shop by Gender"),
+    description: cmsStr(cms.description, "Perfect jewellery for Women, Men, Kids"),
+    items: defaults.map((it) => {
+      const over = cmsItems.find((c) => c?.slug === it.slug || c?.id === it.id);
+      if (!over) return it;
+      return {
+        ...it,
+        label: cmsStr(over.label, it.label),
+        href: cmsStr(over.href, it.href),
+        imageSrc: resolveMediaUrl(
+          typeof over.imageSrc === "string" ? over.imageSrc : null,
+          it.imageSrc
+        ),
+      };
+    }),
   };
 }
 
 export async function getShopByOccasionData(): Promise<ShopByOccasionViewModel> {
-  return {
-    heading: "Shop by Occasion",
-    description:
-      "Find silver jewellery for weddings, housewarmings and Indian festivals.",
-    items: [
+  const cmsMap = await fetchPublicContentMap();
+  const cms = cmsMap.get("home-occasion")?.payload ?? {};
+  const cmsItems = Array.isArray(cms.items) ? (cms.items as Array<Record<string, unknown>>) : [];
+  const defaults = [
       {
         id: "occasion-marriages",
         slug: "marriages",
@@ -249,49 +289,80 @@ export async function getShopByOccasionData(): Promise<ShopByOccasionViewModel> 
         imageAlt: "925 pure silver festival gifts and silverware",
         href: "/categories/festivals",
       },
-    ],
+  ];
+  return {
+    heading: cmsStr(cms.heading, "Shop by Occasion"),
+    description: cmsStr(
+      cms.description,
+      "Find silver jewellery for weddings, housewarmings and Indian festivals."
+    ),
+    items: defaults.map((it) => {
+      const over = cmsItems.find((c) => c?.slug === it.slug || c?.id === it.id);
+      if (!over) return it;
+      return {
+        ...it,
+        label: cmsStr(over.label, it.label),
+        href: cmsStr(over.href, it.href),
+        imageSrc: resolveMediaUrl(
+          typeof over.imageSrc === "string" ? over.imageSrc : null,
+          it.imageSrc
+        ),
+      };
+    }),
   };
 }
 
 export async function getBestSellersData(): Promise<BestSellersViewModel> {
-  const { products } = await loadCatalogueWithCategories().catch(() => ({
-    products: [] as BestSellerProductViewModel[],
-  }));
+  const [{ products }, cmsMap] = await Promise.all([
+    loadCatalogueWithCategories().catch(() => ({
+      products: [] as BestSellerProductViewModel[],
+    })),
+    fetchPublicContentMap(),
+  ]);
+  const cms = cmsMap.get("home-merchandising")?.payload ?? {};
 
   return {
     id: "best-sellers",
-    heading: "Best Sellers",
-    ctaLabel: "Shop Best Sellers",
-    ctaHref: "/collections/all",
+    heading: cmsStr(cms.bestSellersHeading, "Best Sellers"),
+    ctaLabel: cmsStr(cms.bestSellersCtaLabel, "Shop Best Sellers"),
+    ctaHref: cmsStr(cms.bestSellersCtaHref, "/collections/all"),
     products: products.slice(0, 4),
   };
 }
 
 export async function getNewArrivalsData(): Promise<BestSellersViewModel> {
-  const { products } = await loadCatalogueWithCategories().catch(() => ({
-    products: [] as BestSellerProductViewModel[],
-  }));
+  const [{ products }, cmsMap] = await Promise.all([
+    loadCatalogueWithCategories().catch(() => ({
+      products: [] as BestSellerProductViewModel[],
+    })),
+    fetchPublicContentMap(),
+  ]);
+  const cms = cmsMap.get("home-merchandising")?.payload ?? {};
 
   const slice = products.slice(4, 8);
   return {
     id: "new-arrivals",
-    heading: "New Arrivals",
-    ctaLabel: "Shop New Arrivals",
-    ctaHref: "/collections/all",
+    heading: cmsStr(cms.newArrivalsHeading, "New Arrivals"),
+    ctaLabel: cmsStr(cms.newArrivalsCtaLabel, "Shop New Arrivals"),
+    ctaHref: cmsStr(cms.newArrivalsCtaHref, "/collections/all"),
     products: slice.length > 0 ? slice : products.slice(0, 4),
   };
 }
 
 export async function getExploreCollectionData(): Promise<BestSellersViewModel> {
-  const { products } = await loadCatalogueWithCategories().catch(() => ({
-    products: [] as BestSellerProductViewModel[],
-  }));
+  const [{ products }, cmsMap] = await Promise.all([
+    loadCatalogueWithCategories().catch(() => ({
+      products: [] as BestSellerProductViewModel[],
+    })),
+    fetchPublicContentMap(),
+  ]);
+  const cms = cmsMap.get("home-merchandising")?.payload ?? {};
 
   return {
     id: "explore-collection",
-    heading: "Explore Collection",
-    ctaLabel: "Shop All",
-    ctaHref: "/collections/all",
+    heading: cmsStr(cms.exploreHeading, "Explore Collection"),
+    ctaLabel: cmsStr(cms.exploreCtaLabel, "Shop All"),
+    ctaHref: cmsStr(cms.exploreCtaHref, "/collections/all"),
     products: products.slice(0, 16),
   };
 }

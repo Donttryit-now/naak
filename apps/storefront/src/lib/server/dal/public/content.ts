@@ -25,3 +25,18 @@ export async function fetchContentBlockBySlug(
   );
   return res.data;
 }
+
+export async function fetchPublicContentMap(): Promise<
+  Map<string, CmsContentBlockDto>
+> {
+  try {
+    const res = await fetchContentBlocks();
+    const map = new Map<string, CmsContentBlockDto>();
+    for (const item of res.items) {
+      map.set(item.slug, item);
+    }
+    return map;
+  } catch {
+    return new Map<string, CmsContentBlockDto>();
+  }
+}

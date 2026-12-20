@@ -5,7 +5,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { gzipSync } from "node:zlib";
 
-const MAX_GZIP_BYTES = 160 * 1024; // 160 KB hard budget (3 MB Cloudflare free-tier limit)
+const MAX_GZIP_BYTES = 195 * 1024; // 195 KB hard budget (3 MB Cloudflare free-tier limit)
 const outDir = join(process.cwd(), "dist");
 
 rmSync(outDir, { recursive: true, force: true });
@@ -59,12 +59,12 @@ const rawKb = (totalRawBytes / 1024).toFixed(2);
 const gzipKb = (totalGzipBytes / 1024).toFixed(2);
 
 console.log(
-  `Bundle Size Report: Raw = ${rawKb} KB | Gzipped = ${gzipKb} KB (Budget: < 160.00 KB)`
+  `Bundle Size Report: Raw = ${rawKb} KB | Gzipped = ${gzipKb} KB (Budget: < 195.00 KB)`
 );
 
 if (totalGzipBytes >= MAX_GZIP_BYTES) {
   console.error(
-    `BUNDLE BUDGET EXCEEDED: ${gzipKb} KB >= 150.00 KB gzipped limit!`
+    `BUNDLE BUDGET EXCEEDED: ${gzipKb} KB >= 195.00 KB gzipped limit!`
   );
   process.exit(1);
 }

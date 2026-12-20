@@ -1,24 +1,41 @@
+import { resolveMediaUrl } from "../../lib/config/api";
+import { fetchPublicContentMap } from "../../lib/server/dal/public/content";
 import type {
     EditorialSplitViewModel,
     FeatureBannerViewModel,
     HeroSectionViewModel,
 } from "./types";
 
+function str(val: unknown, fallback: string): string {
+    return typeof val === "string" && val.trim().length > 0 ? val : fallback;
+}
+
 export async function getHomeHeroContent(): Promise<HeroSectionViewModel> {
+    const map = await fetchPublicContentMap();
+    const p = map.get("home-hero")?.payload ?? {};
     return {
         id: "home-primary",
-        heading: "925 Sterling Silver Collection",
-        subheading: "Handcrafted silver jewellery for everyday elegance",
-        ctaLabel: "Shop Now",
-        ctaHref: "/collections/all",
-        imageSrc: "/images/hero-banner.jpg",
-        imageAlt: "Handcrafted 925 sterling silver jewellery showcase",
+        heading: str(p.heading, "925 Sterling Silver Collection"),
+        subheading: str(
+            p.subheading,
+            "Handcrafted silver jewellery for everyday elegance"
+        ),
+        ctaLabel: str(p.ctaLabel, "Shop Now"),
+        ctaHref: str(p.ctaHref, "/collections/all"),
+        imageSrc: resolveMediaUrl(
+            typeof p.imageSrc === "string" ? p.imageSrc : null,
+            "/images/hero-banner.jpg"
+        ),
+        imageAlt: str(
+            p.imageAlt,
+            "Handcrafted 925 sterling silver jewellery showcase"
+        ),
     };
 }
 
 
 export async function getEditorialSplitContent(): Promise<EditorialSplitViewModel> {
-    return {
+    const defaults: EditorialSplitViewModel = {
         panels: [
             {
                 id: "divine-collection",
@@ -37,6 +54,30 @@ export async function getEditorialSplitContent(): Promise<EditorialSplitViewMode
                 imageAlt: "Curated 925 sterling silver jewellery edit",
             },
         ],
+    };
+
+    const map = await fetchPublicContentMap();
+    const rawPanels = map.get("home-editorial-split")?.payload?.panels;
+    if (!Array.isArray(rawPanels) || rawPanels.length === 0) {
+        return defaults;
+    }
+
+    return {
+        panels: defaults.panels.map((def, idx) => {
+            const over = rawPanels[idx] as Record<string, unknown> | undefined;
+            if (!over || typeof over !== "object") return def;
+            return {
+                id: str(over.id, def.id),
+                heading: str(over.heading, def.heading),
+                ctaLabel: str(over.ctaLabel, def.ctaLabel),
+                ctaHref: str(over.ctaHref, def.ctaHref),
+                imageSrc: resolveMediaUrl(
+                    typeof over.imageSrc === "string" ? over.imageSrc : null,
+                    def.imageSrc
+                ),
+                imageAlt: str(over.imageAlt, def.imageAlt),
+            };
+        }),
     };
 }
 

@@ -96,8 +96,24 @@ export function registerReturnRoutes(app: OpenAPIHono<AppEnv>): void {
   app.use("/v1/returns", requireCustomer());
   app.use(
     "/v1/admin/returns",
-    requireStaff({ allowedRoles: ["OWNER", "ADMIN", "STORE_MANAGER", "CASHIER"] })
+    requireStaff({ allowedRoles: ["OWNER", "ADMIN", "STORE_MANAGER", "CASHIER", "AUDITOR"] })
   );
+
+  app.get("/v1/admin/returns", async (c) => {
+    const rows = await c.env.DB_CORE.prepare(
+      `SELECT r.id, r.order_id, o.order_number, o.gst_invoice_number, r.return_channel,
+              r.receiving_store_id, r.quantity, r.reason_code,
+              r.quarantine_status AS status,
+              r.unboxing_media_r2_key AS unboxing_video_r2_key,
+              r.inspected_gross_weight_mg,
+              r.inspected_by_staff_id AS qc_by_staff_id,
+              r.created_at_ms, r.updated_at_ms
+       FROM returns r
+       LEFT JOIN orders o ON o.id = r.order_id
+       ORDER BY r.created_at_ms DESC LIMIT 50`
+    ).all<Record<string, unknown>>();
+    return c.json({ items: rows.results }, 200);
+  });
   app.use(
     "/v1/admin/returns/:returnId/receive-quarantine",
     requireStaff({ allowedRoles: ["OWNER", "ADMIN", "STORE_MANAGER", "CASHIER"] })

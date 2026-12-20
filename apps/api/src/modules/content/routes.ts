@@ -6,8 +6,11 @@ import {
 } from "@silver/api-contracts";
 import type { AppEnv } from "../../bindings";
 import { createRequestCoreDb } from "../../db/core-client";
-import { resolveWithEdgeSwr } from "../../lib/edge-cache";
+import { appendAuditLog } from "../../lib/audit-chain";
+import { purgeEdgeAndNotifyStorefront, resolveWithEdgeSwr } from "../../lib/edge-cache";
+import { AppError } from "../../lib/errors";
 import { errRes, jsonRes } from "../../lib/openapi-helpers";
+import { requireStaff } from "../../middleware/auth-guard";
 import { validateResponseContract } from "../../middleware/response-contract";
 import {
   getStorefrontContentBlockBySlug,
@@ -71,5 +74,96 @@ export function registerContentRoutes(app: OpenAPIHono<AppEnv>): void {
       }
     );
     return c.json(data, 200);
+  });
+
+  // ---- Admin CMS Content Blocks Editor ----
+  app.use(
+    "/v1/admin/content/*",
+    requireStaff({ allowedRoles: ["OWNER", "ADMIN", "CATALOGUE_MANAGER"] })
+  );
+
+  app.get("/v1/admin/content/blocks", async (c) => {
+    const rows = await c.env.DB_CORE.prepare(
+      `SELECT id, slug, section_type, title, payload_json, is_published, updated_at_ms
+       FROM cms_content_blocks ORDER BY slug ASC`
+    ).all<Record<string, unknown>>();
+    return c.json({
+      items: rows.results.map((r) => {
+        let payload: Record<string, unknown> = {};
+        try {
+          const parsed: unknown = JSON.parse(String(r.payload_json));
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            payload = parsed as Record<string, unknown>;
+          }
+        } catch {
+          payload = {};
+        }
+        return {
+          id: r.id,
+          slug: r.slug,
+          sectionType: r.section_type,
+          title: r.title,
+          payload,
+          isPublished: r.is_published === 1,
+          updatedAt: new Date(Number(r.updated_at_ms)).toISOString()
+        };
+      })
+    }, 200);
+  });
+
+  const UpsertCmsSchema = z.strictObject({
+    sectionType: z.enum(["HERO_BANNER", "PURITY_GUIDE", "POLICY_PAGE", "ANNOUNCEMENT_BAR", "EDITORIAL_STORY"]),
+    title: z.string().min(1).max(200),
+    payload: z.record(z.string(), z.unknown()),
+    isPublished: z.boolean().default(true)
+  });
+
+  app.put("/v1/admin/content/blocks/:slug", async (c) => {
+    const staff = c.get("authStaff")!;
+    const slug = c.req.param("slug");
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      throw new AppError(400, "VALIDATION_ERROR", "Invalid content block slug");
+    }
+    const body = UpsertCmsSchema.parse(await c.req.json());
+    const id = `cms_${slug.replace(/-/g, "_")}`;
+    const nowMs = Date.now();
+    await c.env.DB_CORE.prepare(
+      `INSERT INTO cms_content_blocks (id, slug, section_type, title, payload_json, is_published, updated_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(slug) DO UPDATE SET
+         section_type = excluded.section_type,
+         title = excluded.title,
+         payload_json = excluded.payload_json,
+         is_published = excluded.is_published,
+         updated_at_ms = excluded.updated_at_ms`
+    ).bind(id, slug, body.sectionType, body.title, JSON.stringify(body.payload), body.isPublished ? 1 : 0, nowMs).run();
+
+    await appendAuditLog(c.env.DB_OPS_AUDIT, {
+      actorType: "STAFF",
+      actorId: staff.staffId,
+      action: "CMS_BLOCK_UPDATED",
+      entityType: "cms_content_blocks",
+      entityId: slug,
+      after: { slug, sectionType: body.sectionType, title: body.title, isPublished: body.isPublished },
+      requestId: c.get("requestId"),
+      nowMs
+    });
+
+    await purgeEdgeAndNotifyStorefront({
+      env: c.env,
+      namespaces: ["content"],
+      revalidate: { tags: ["content"], paths: ["/"] },
+      nowMs
+    });
+
+    return c.json({
+      id,
+      slug,
+      sectionType: body.sectionType,
+      title: body.title,
+      payload: body.payload,
+      isPublished: body.isPublished,
+      updatedAt: new Date(nowMs).toISOString()
+    }, 200);
   });
 }

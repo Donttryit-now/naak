@@ -110,6 +110,56 @@ export function registerInventoryRoutes(app: OpenAPIHono<AppEnv>): void {
   });
 
   app.use(
+    "/v1/admin/inventory/overview",
+    requireStaff({
+      allowedRoles: ["OWNER", "ADMIN", "CATALOGUE_MANAGER", "STORE_MANAGER", "AUDITOR"]
+    })
+  );
+
+  app.get("/v1/admin/inventory/overview", async (c) => {
+    const [balRes, pieceRes, storesRes, varRes] = await Promise.all([
+      c.env.DB_CORE.prepare(
+        `SELECT ib.id, ib.variant_id, ib.store_id, ib.available_qty, ib.reserved_qty,
+                ib.quarantine_qty, pv.sku_code, pv.title AS variant_title, pv.size_label,
+                p.title AS product_title, p.purity, p.inventory_mode, s.code AS store_code,
+                s.name AS store_name
+         FROM inventory_balances ib
+         JOIN product_variants pv ON pv.id = ib.variant_id
+         JOIN products p ON p.id = pv.product_id
+         JOIN stores s ON s.id = ib.store_id
+         ORDER BY p.title ASC, s.name ASC`
+      ).all<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT pc.id, pc.barcode_tag, pc.product_id, pc.variant_id, pc.store_id, pc.purity,
+                pc.gross_weight_mg, pc.less_weight_mg, pc.net_weight_mg, pc.warehouse_bin_code,
+                pc.status, p.title AS product_title, pv.sku_code, s.name AS store_name,
+                hr.huid_code, hr.bis_assay_centre_name, hr.bis_licence_no, hr.certified_purity,
+                hr.hallmarked_at_ms
+         FROM pieces pc
+         JOIN products p ON p.id = pc.product_id
+         JOIN product_variants pv ON pv.id = pc.variant_id
+         JOIN stores s ON s.id = pc.store_id
+         LEFT JOIN hallmark_records hr ON hr.piece_id = pc.id
+         ORDER BY pc.created_at_ms DESC LIMIT 100`
+      ).all<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT id, code, name, is_online_warehouse, is_pos_enabled, is_active FROM stores ORDER BY name ASC`
+      ).all<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT pv.id, pv.product_id, pv.sku_code, pv.title, pv.size_label, p.title AS product_title, p.purity
+         FROM product_variants pv JOIN products p ON p.id = pv.product_id
+         ORDER BY p.title ASC, pv.sort_order ASC`
+      ).all<Record<string, unknown>>()
+    ]);
+    return c.json({
+      balances: balRes.results,
+      pieces: pieceRes.results,
+      stores: storesRes.results,
+      variants: varRes.results
+    }, 200);
+  });
+
+  app.use(
     "/v1/admin/inventory/balances",
     requireStaff({
       allowedRoles: ["OWNER", "ADMIN", "CATALOGUE_MANAGER", "STORE_MANAGER"]
