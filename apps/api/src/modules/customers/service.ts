@@ -1125,9 +1125,9 @@ export async function sendCustomerEmailOtp(args: {
   const keyring = await loadKeyring(args.env.KEYRING_JSON);
   const outboxId = `ntf_${crypto.randomUUID()}`;
   const payload = {
-    subject: "Your Silver Jewellery verification code",
-    text: `Your verification code is ${otpCode}. It expires in 5 minutes.`,
-    html: `<p>Your Silver Jewellery verification code is <strong>${otpCode}</strong>. It expires in 5 minutes.</p>`
+    subject: "Your Shri Gaajanmaa Silver verification code",
+    text: `Your Shri Gaajanmaa Silver verification code is ${otpCode}. It expires in 5 minutes. If you did not request this code, please ignore this email.`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:460px;margin:0 auto;padding:28px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;color:#0b0c10"><p style="margin:0 0 12px;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#52525b">Shri Gaajanmaa Silver</p><h2 style="margin:0 0 8px;font-size:18px;font-weight:600">Verification code</h2><p style="margin:0 0 18px;font-size:14px;color:#52525b">Enter this 6-digit code to sign in. It expires in 5 minutes.</p><div style="padding:14px 18px;border-radius:8px;background:#f4f4f5;font-size:28px;font-weight:700;letter-spacing:0.28em;text-align:center">${otpCode}</div><p style="margin:18px 0 0;font-size:12px;color:#71717a">If you did not request this code, please ignore this email.<br/>Shri Gaajanmaa Silver · shrigaajanmaasilver.com</p></div>`
   };
   const [recipientEnc, payloadJsonEnc] = await Promise.all([
     encryptPii(keyring, normalizedEmail, `outbox:${outboxId}:recipient`),

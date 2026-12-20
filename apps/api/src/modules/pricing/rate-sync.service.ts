@@ -101,6 +101,9 @@ export async function syncMetalRates(deps: RateSyncDeps): Promise<RateSyncResult
     throw new Error("compliance_config is not initialised");
   }
   const last = await getLatestRateSnapshot(core);
+  if (last && last.isManualLock === 1 && last.validUntilMs > nowMs) {
+    return { published: false, skipped: true, snapshotId: null, anomalyKinds: [] };
+  }
   const [lastAnom] = await ops
     .select({ createdAtMs: rateFeedAnomalies.createdAtMs })
     .from(rateFeedAnomalies)
@@ -205,19 +208,21 @@ export async function syncMetalRates(deps: RateSyncDeps): Promise<RateSyncResult
   };
 }
 
-/** Cron entry point: builds real adapters from env. No-op when no API key is configured. */
+/** Cron entry point: runs primary MetalpriceAPI (if keyed) + keyless ₹0 SecondarySpotAdapter. */
 export async function syncMetalRatesFromEnv(
   env: WorkerBindings,
   nowMs: number
 ): Promise<RateSyncResult | null> {
-  if (!env.METALPRICE_API_KEY) {
+  if (env.ENVIRONMENT === "test" && !env.METALPRICE_API_KEY) {
     return null;
   }
   const parsedInterval = Number.parseInt(env.RATE_SYNC_MIN_INTERVAL_MS ?? "", 10);
   return syncMetalRates({
     core: createCoreDb(env),
     ops: createOpsDb(env),
-    primary: new MetalpriceApiAdapter(env.METALPRICE_API_KEY),
+    primary: env.METALPRICE_API_KEY
+      ? new MetalpriceApiAdapter(env.METALPRICE_API_KEY)
+      : null,
     secondary: new SecondarySpotAdapter(),
     nowMs,
     minIntervalMs: Number.isSafeInteger(parsedInterval) && parsedInterval > 0

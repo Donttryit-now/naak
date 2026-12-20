@@ -23,7 +23,9 @@ export class ResendEmailAdapter implements NotificationPort {
     env: Pick<WorkerBindings, "RESEND_API_KEY" | "RESEND_FROM_EMAIL">
   ) {
     this.apiKey = env.RESEND_API_KEY;
-    this.fromEmail = env.RESEND_FROM_EMAIL ?? "orders@silverstore.in";
+    this.fromEmail =
+      env.RESEND_FROM_EMAIL ??
+      "Shri Gaajanmaa Silver <care@shrigaajanmaasilver.com>";
   }
 
   public async send(
@@ -37,7 +39,7 @@ export class ResendEmailAdapter implements NotificationPort {
     const subject =
       typeof msg.payload["subject"] === "string"
         ? msg.payload["subject"]
-        : `Silver Store Update: ${msg.templateCode}`;
+        : `Shri Gaajanmaa Silver: ${msg.templateCode}`;
     const customText =
       typeof msg.payload["text"] === "string" ? msg.payload["text"] : null;
     const customHtml =
