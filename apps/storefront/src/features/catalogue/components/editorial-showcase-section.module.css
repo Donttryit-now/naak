@@ -1,0 +1,146 @@
+.section {
+  width: 100%;
+  max-width: var(--bestsellers-max-width);
+  margin-inline: auto;
+  padding: 56px 48px;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.heading {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--bestsellers-title-size);
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.description {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-sans);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  width: 100%;
+}
+
+.card {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background-color: var(--color-card-backdrop);
+  text-decoration: none;
+  color: inherit;
+}
+
+.card:focus-visible {
+  outline: var(--focus-outline-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.image {
+  object-fit: cover;
+  object-position: center 20%;
+  transition: transform 280ms ease;
+}
+
+.card:hover .image {
+  transform: scale(1.03);
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 24px 16px;
+  background: linear-gradient(
+    to top,
+    rgba(10, 10, 14, 0.72) 0%,
+    rgba(10, 10, 14, 0.24) 34%,
+    rgba(10, 10, 14, 0) 64%
+  );
+  text-align: center;
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--color-text-inverse);
+  font-family: var(--font-family-sans);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image {
+    transition: none;
+  }
+
+  .card:hover .image {
+    transform: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .section {
+    padding: 36px 16px;
+  }
+
+  .header {
+    margin-bottom: 18px;
+  }
+
+  .heading {
+    font-size: 30px;
+  }
+
+  .description {
+    font-size: 14px;
+  }
+
+  .grid {
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .card {
+    flex: 0 0 74%;
+    scroll-snap-align: start;
+  }
+
+  .overlay {
+    padding: 18px 12px;
+  }
+
+  .cardTitle {
+    font-size: 18px;
+  }
+}

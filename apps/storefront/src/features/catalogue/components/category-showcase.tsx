@@ -1,99 +1,119 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import type { CategoryAudience, CategoryCardViewModel } from "../types";
+import type { CategoryCardViewModel } from "../types";
 import styles from "./shop-by-category-section.module.css";
 
 interface CategoryShowcaseProps {
-  headingId: string;
-  heading: string;
-  defaultAudience: CategoryAudience;
-  categoriesByAudience: Record<CategoryAudience, CategoryCardViewModel[]>;
+  categories: CategoryCardViewModel[];
 }
 
-const AUDIENCE_OPTIONS: readonly { value: CategoryAudience; label: string }[] = [
-  { value: "women", label: "WOMEN" },
-  { value: "men", label: "MEN" },
-];
+export function CategoryShowcase({ categories }: CategoryShowcaseProps) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const hasActive = activeId !== null;
 
-export function CategoryShowcase({
-  headingId,
-  heading,
-  defaultAudience,
-  categoriesByAudience,
-}: CategoryShowcaseProps) {
-  const [audience, setAudience] = useState<CategoryAudience>(defaultAudience);
-  const categories = categoriesByAudience[audience] ?? [];
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      setAudience((current) => (current === "women" ? "men" : "women"));
+  function handleRowBlur(event: React.FocusEvent<HTMLDivElement>) {
+    if (!rowRef.current?.contains(event.relatedTarget as Node | null)) {
+      setActiveId(null);
     }
   }
 
   return (
-    <>
-      <div className={styles.headerRow}>
-        <h2 id={headingId} className={styles.heading}>
-          {heading}
-        </h2>
+    <div
+      ref={rowRef}
+      className={styles.cardsRow}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") {
+          setActiveId(null);
+        }
+      }}
+      onBlur={handleRowBlur}
+    >
+      {categories.map((category) => {
+        const isActive = activeId === category.id;
+        const isCompressed = hasActive && !isActive;
 
-        <div className={styles.toggleRow}>
-          <div
-            role="radiogroup"
-            aria-label="Filter categories by audience"
-            className={styles.toggleGroup}
-            onKeyDown={handleKeyDown}
+        return (
+          <article
+            key={category.id}
+            className={`${styles.cardSlot} ${
+              isActive ? styles.cardSlotActive : ""
+            } ${isCompressed ? styles.cardSlotCompressed : ""}`}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") {
+                setActiveId(category.id);
+              }
+            }}
+            onFocus={() => setActiveId(category.id)}
+            onClick={(event) => {
+              if (
+                window.matchMedia("(hover: none)").matches &&
+                !(event.target as HTMLElement).closest("a")
+              ) {
+                setActiveId((current) =>
+                  current === category.id ? null : category.id
+                );
+              }
+            }}
           >
-            {AUDIENCE_OPTIONS.map((option) => {
-              const isSelected = audience === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  className={`${styles.toggleOption} ${
-                    isSelected ? styles.toggleOptionActive : ""
-                  }`}
-                  onClick={() => setAudience(option.value)}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+            <Image
+              src={category.imageSrc}
+              alt={category.imageAlt}
+              fill
+              loading="lazy"
+              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 60vw, 65vw"
+              className={styles.image}
+            />
+            <div className={styles.scrim} aria-hidden="true" />
 
-      <div className={styles.grid}>
-        {categories.map((category) => (
-          <div key={category.id} className={styles.gridItem}>
-            <Link href={category.href} className={styles.card}>
-              <div className={styles.imageWrapper}>
-                <Image
-                  src={category.imageSrc}
-                  alt={category.imageAlt}
-                  fill
-                  loading="lazy"
-                  sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
-                  className={styles.image}
-                />
-                <div className={styles.cardOverlay}>
-                  <h3 className={styles.cardTitle}>
-                    <span className={styles.cardTitleText}>
-                      {category.label}
-                    </span>
-                  </h3>
+            <div className={styles.cardContent}>
+              <div className={styles.cardHeader}>
+                <h3 className={styles.cardTitle}>
+                  <Link href={category.href} className={styles.cardTitleLink}>
+                    {category.label}
+                  </Link>
+                </h3>
+              </div>
+
+              <div
+                className={styles.subcategoriesPanel}
+                aria-hidden={!isActive}
+              >
+                <div className={styles.subcategoriesInner}>
+                  <ul className={styles.subcategoryGrid}>
+                    {category.subcategories.map((sub) => (
+                      <li key={sub.id}>
+                        <Link
+                          href={sub.href}
+                          tabIndex={isActive ? 0 : -1}
+                          className={styles.subCard}
+                        >
+                          <div className={styles.subCardMedia}>
+                            <Image
+                              src={sub.imageSrc}
+                              alt={sub.imageAlt}
+                              fill
+                              loading="lazy"
+                              sizes="(max-width: 768px) 44vw, 180px"
+                              className={styles.subCardImage}
+                            />
+                          </div>
+                          <span className={styles.subCardTitle}>
+                            {sub.label}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
-            </Link>
-          </div>
-        ))}
-      </div>
-    </>
+            </div>
+          </article>
+        );
+      })}
+    </div>
   );
 }

@@ -59,6 +59,7 @@ export function HeaderSearch() {
           autoComplete="off"
           placeholder="Search Products..."
           value={query}
+          suppressHydrationWarning
           onChange={(event) => setQuery(event.target.value)}
           className={styles.searchInput}
         />

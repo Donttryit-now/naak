@@ -1,14 +1,16 @@
 import {
     BestSellersSection,
-    GiftByRelationSection,
     ShopByCategorySection,
+    ShopByGenderSection,
+    ShopByOccasionSection,
 } from "../../features/catalogue";
 import {
   getBestSellersData,
   getExploreCollectionData,
-  getGiftByRelationData,
   getNewArrivalsData,
   getShopByCategoryData,
+  getShopByGenderData,
+  getShopByOccasionData,
 } from "../../features/catalogue/server";
 import {
     EditorialSplitSection,
@@ -26,7 +28,8 @@ export default async function HomePage() {
     bestSellersData,
     editorialSplitData,
     newArrivalsData,
-    giftByRelationData,
+    shopByGenderData,
+    shopByOccasionData,
     exploreCollectionData,
   ] = await Promise.all([
     getHomeHeroContent(),
@@ -34,7 +37,8 @@ export default async function HomePage() {
     getBestSellersData(),
     getEditorialSplitContent(),
     getNewArrivalsData(),
-    getGiftByRelationData(),
+    getShopByGenderData(),
+    getShopByOccasionData(),
     getExploreCollectionData(),
   ]);
 
@@ -45,7 +49,8 @@ export default async function HomePage() {
       <BestSellersSection data={bestSellersData} />
       <EditorialSplitSection data={editorialSplitData} />
       <BestSellersSection data={newArrivalsData} />
-      <GiftByRelationSection data={giftByRelationData} />
+      <ShopByGenderSection data={shopByGenderData} />
+      <ShopByOccasionSection data={shopByOccasionData} />
       <BestSellersSection data={exploreCollectionData} />
     </>
   );

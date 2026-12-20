@@ -1,23 +1,30 @@
-export type CategoryAudience = "women" | "men";
+export interface CategorySubcategoryViewModel {
+  id: string;
+  label: string;
+  href: string;
+  imageSrc: string;
+  imageAlt: string;
+}
 
 export interface CategoryCardViewModel {
   id: string;
   slug: string;
   label: string;
-  audience: CategoryAudience;
   imageSrc: string;
   imageAlt: string;
   href: string;
+  subcategories: CategorySubcategoryViewModel[];
 }
 
 export interface ShopByCategoryViewModel {
   heading: string;
-  defaultAudience: CategoryAudience;
-  categoriesByAudience: Record<CategoryAudience, CategoryCardViewModel[]>;
+  categories: CategoryCardViewModel[];
 }
 
 export interface BestSellerProductViewModel {
   id: string;
+  productId?: string;
+  defaultVariantId?: string;
   slug: string;
   name: string;
   formattedPrice: string;
@@ -37,18 +44,38 @@ export interface BestSellersViewModel {
   products: BestSellerProductViewModel[];
 }
 
-export interface GiftRelationCardViewModel {
+export interface EditorialShowcaseCardViewModel {
   id: string;
   slug: string;
-  roleLabel: string;
-  tagline: string;
+  label: string;
   imageSrc: string;
   imageAlt: string;
   href: string;
 }
 
-export interface GiftByRelationViewModel {
+export interface ShopByGenderViewModel {
   heading: string;
-  subheading?: string;
-  relations: GiftRelationCardViewModel[];
+  description: string;
+  items: EditorialShowcaseCardViewModel[];
+}
+
+export interface ShopByOccasionViewModel {
+  heading: string;
+  description: string;
+  items: EditorialShowcaseCardViewModel[];
+}
+
+export interface CategoryPageSiblingViewModel {
+  slug: string;
+  label: string;
+  href: string;
+}
+
+export interface CategoryPageViewModel {
+  slug: string;
+  title: string;
+  audienceLabel?: string;
+  productCount: number;
+  products: BestSellerProductViewModel[];
+  siblingCategories: CategoryPageSiblingViewModel[];
 }

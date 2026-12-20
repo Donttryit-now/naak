@@ -33,6 +33,7 @@ export function MobileHeaderControls() {
           aria-label="Menu"
           aria-expanded={isMenuOpen}
           aria-controls={menuPanelId}
+          suppressHydrationWarning
           onClick={() =>
             setActivePanel((current) => (current === "menu" ? "none" : "menu"))
           }
@@ -50,6 +51,7 @@ export function MobileHeaderControls() {
           aria-label="Search"
           aria-expanded={isSearchOpen}
           aria-controls={searchPanelId}
+          suppressHydrationWarning
           onClick={() =>
             setActivePanel((current) =>
               current === "search" ? "none" : "search"

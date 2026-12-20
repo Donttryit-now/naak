@@ -1,419 +1,531 @@
+import type { ProductCard } from "@silver/api-contracts";
+import {
+  formatInrPaise,
+  formatPurityLabel,
+  resolveMediaUrl,
+} from "../../lib/config/api";
+import {
+  fetchAllPublicProducts,
+  fetchPublicCategories,
+  fetchPublicCollections,
+} from "../../lib/server/dal/public/catalogue";
 import type {
+  BestSellerProductViewModel,
   BestSellersViewModel,
-  GiftByRelationViewModel,
+  CategoryPageViewModel,
   ShopByCategoryViewModel,
+  ShopByGenderViewModel,
+  ShopByOccasionViewModel,
 } from "./types";
+
+function mapWireProductToCard(
+  product: ProductCard,
+  categoryNameById?: ReadonlyMap<string, string>
+): BestSellerProductViewModel {
+  const categoryName = categoryNameById?.get(product.categoryId);
+  return {
+    id: product.id,
+    productId: product.id,
+    slug: product.slug,
+    name: product.title,
+    formattedPrice: formatInrPaise(product.indicativePrice.amountMinor),
+    imageSrc: resolveMediaUrl(product.thumbnailR2Key, "/images/hero-silver.jpg"),
+    imageAlt: product.title,
+    href: `/products/${product.slug}`,
+    availability: product.inStock ? "In Stock" : "Out of Stock",
+    categories: categoryName ? [categoryName] : [formatPurityLabel(product.purity)],
+    tags: [`${product.purity} Silver`, "Hallmarked"],
+  };
+}
+
+async function loadCatalogueWithCategories(): Promise<{
+  products: BestSellerProductViewModel[];
+  rawProducts: ProductCard[];
+  categoryIdBySlug: Map<string, string>;
+  categoryNameById: Map<string, string>;
+}> {
+  const [rawProducts, categoriesRes] = await Promise.all([
+    fetchAllPublicProducts(),
+    fetchPublicCategories(),
+  ]);
+
+  const categoryIdBySlug = new Map<string, string>();
+  const categoryNameById = new Map<string, string>();
+  for (const cat of categoriesRes.items) {
+    categoryIdBySlug.set(cat.slug.toLowerCase(), cat.id);
+    categoryNameById.set(cat.id, cat.name);
+  }
+
+  return {
+    rawProducts,
+    products: rawProducts.map((item) => mapWireProductToCard(item, categoryNameById)),
+    categoryIdBySlug,
+    categoryNameById,
+  };
+}
 
 export async function getShopByCategoryData(): Promise<ShopByCategoryViewModel> {
   return {
     heading: "SHOP BY CATEGORY",
-    defaultAudience: "women",
-    categoriesByAudience: {
-      women: [
-        {
-          id: "women-bracelets",
-          slug: "women-bracelets",
-          label: "BRACELETS",
-          audience: "women",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Women's 925 sterling silver bracelets",
-          href: "/categories/women-bracelets",
-        },
-        {
-          id: "women-rings",
-          slug: "women-rings",
-          label: "RINGS",
-          audience: "women",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Women's 925 sterling silver rings",
-          href: "/categories/women-rings",
-        },
-        {
-          id: "women-necklaces",
-          slug: "women-necklaces",
-          label: "NECKLACES",
-          audience: "women",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Women's 925 sterling silver necklaces",
-          href: "/categories/women-necklaces",
-        },
-        {
-          id: "women-earrings",
-          slug: "women-earrings",
-          label: "EARRINGS",
-          audience: "women",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Women's 925 sterling silver earrings",
-          href: "/categories/women-earrings",
-        },
-        {
-          id: "women-pendants",
-          slug: "women-pendants",
-          label: "PENDANTS",
-          audience: "women",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Women's 925 sterling silver pendants",
-          href: "/categories/women-pendants",
-        },
-      ],
-      men: [
-        {
-          id: "men-bracelets",
-          slug: "men-bracelets",
-          label: "BRACELETS",
-          audience: "men",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Men's 925 sterling silver bracelets",
-          href: "/categories/men-bracelets",
-        },
-        {
-          id: "men-rings",
-          slug: "men-rings",
-          label: "RINGS",
-          audience: "men",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Men's 925 sterling silver rings",
-          href: "/categories/men-rings",
-        },
-        {
-          id: "men-necklaces",
-          slug: "men-necklaces",
-          label: "NECKLACES",
-          audience: "men",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Men's 925 sterling silver necklaces",
-          href: "/categories/men-necklaces",
-        },
-        {
-          id: "men-chains",
-          slug: "men-chains",
-          label: "CHAINS",
-          audience: "men",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Men's 925 sterling silver chains",
-          href: "/categories/men-chains",
-        },
-        {
-          id: "men-pendants",
-          slug: "men-pendants",
-          label: "PENDANTS",
-          audience: "men",
-          imageSrc: "/images/hero-silver.jpg",
-          imageAlt: "Men's 925 sterling silver pendants",
-          href: "/categories/men-pendants",
-        },
-      ],
-    },
+    categories: [
+      {
+        id: "cat-jewellery",
+        slug: "jewellery",
+        label: "JEWELLERY",
+        imageSrc: "/images/categories/jewellery.jpg",
+        imageAlt: "925 sterling silver jewellery",
+        href: "/categories/jewellery",
+        subcategories: [
+          {
+            id: "sub-chains",
+            label: "Chains",
+            href: "/categories/chains",
+            imageSrc: "/images/categories/chains.jpg",
+            imageAlt: "925 sterling silver chains",
+          },
+          {
+            id: "sub-bangles",
+            label: "Bangles",
+            href: "/categories/bracelets",
+            imageSrc: "/images/categories/bangles.jpg",
+            imageAlt: "925 sterling silver bangles",
+          },
+          {
+            id: "sub-foot-chains",
+            label: "Foot Chains",
+            href: "/categories/anklets",
+            imageSrc: "/images/categories/foot-chains.jpg",
+            imageAlt: "925 sterling silver foot chains and anklets",
+          },
+          {
+            id: "sub-rings",
+            label: "Rings",
+            href: "/categories/rings",
+            imageSrc: "/images/categories/statement-rings.jpg",
+            imageAlt: "925 sterling silver rings",
+          },
+        ],
+      },
+      {
+        id: "cat-pooja",
+        slug: "pooja",
+        label: "POOJA",
+        imageSrc: "/images/categories/pooja.jpg",
+        imageAlt: "925 pure silver pooja essentials",
+        href: "/categories/pooja",
+        subcategories: [
+          {
+            id: "sub-silver-diya",
+            label: "Silver Diya",
+            href: "/categories/pooja",
+            imageSrc: "/images/categories/pooja.jpg",
+            imageAlt: "925 pure silver diya",
+          },
+          {
+            id: "sub-silver-kalash",
+            label: "Silver Kalash",
+            href: "/categories/pooja",
+            imageSrc: "/images/categories/pooja.jpg",
+            imageAlt: "925 pure silver kalash",
+          },
+          {
+            id: "sub-pooja-thali",
+            label: "Pooja Thali",
+            href: "/categories/pooja",
+            imageSrc: "/images/categories/pooja.jpg",
+            imageAlt: "925 pure silver pooja thali",
+          },
+          {
+            id: "sub-silver-idols",
+            label: "Silver Idols",
+            href: "/categories/pooja",
+            imageSrc: "/images/categories/pooja.jpg",
+            imageAlt: "925 pure silver idols",
+          },
+        ],
+      },
+      {
+        id: "cat-dining",
+        slug: "dining",
+        label: "DINING",
+        imageSrc: "/images/categories/dining.jpg",
+        imageAlt: "925 pure silver dining and tableware",
+        href: "/categories/dining",
+        subcategories: [
+          {
+            id: "sub-silver-bowls",
+            label: "Silver Bowls",
+            href: "/categories/dining",
+            imageSrc: "/images/categories/dining.jpg",
+            imageAlt: "925 pure silver bowls",
+          },
+          {
+            id: "sub-silver-glasses",
+            label: "Silver Glasses",
+            href: "/categories/dining",
+            imageSrc: "/images/categories/dining.jpg",
+            imageAlt: "925 pure silver glasses",
+          },
+          {
+            id: "sub-serving-spoons",
+            label: "Serving Spoons",
+            href: "/categories/dining",
+            imageSrc: "/images/categories/dining.jpg",
+            imageAlt: "925 pure silver serving spoons",
+          },
+          {
+            id: "sub-dinner-thali",
+            label: "Dinner Thali",
+            href: "/categories/dining",
+            imageSrc: "/images/categories/dining.jpg",
+            imageAlt: "925 pure silver dinner thali",
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export async function getShopByGenderData(): Promise<ShopByGenderViewModel> {
+  return {
+    heading: "Shop by Gender",
+    description: "Perfect jewellery for Women, Men, Kids",
+    items: [
+      {
+        id: "gender-women",
+        slug: "women",
+        label: "Women",
+        imageSrc: "/images/gender-women.jpg",
+        imageAlt: "925 sterling silver jewellery for women",
+        href: "/categories/women",
+      },
+      {
+        id: "gender-men",
+        slug: "men",
+        label: "Men",
+        imageSrc: "/images/gender-men.jpg",
+        imageAlt: "925 sterling silver jewellery for men",
+        href: "/categories/men",
+      },
+      {
+        id: "gender-kids",
+        slug: "kids",
+        label: "Kids",
+        imageSrc: "/images/gender-kids.jpg",
+        imageAlt: "925 sterling silver jewellery for kids",
+        href: "/categories/kids",
+      },
+    ],
+  };
+}
+
+export async function getShopByOccasionData(): Promise<ShopByOccasionViewModel> {
+  return {
+    heading: "Shop by Occasion",
+    description:
+      "Find silver jewellery for weddings, housewarmings and Indian festivals.",
+    items: [
+      {
+        id: "occasion-marriages",
+        slug: "marriages",
+        label: "Marriages",
+        imageSrc: "/images/occasion-marriages.jpg",
+        imageAlt: "925 sterling silver wedding and marriage jewellery",
+        href: "/categories/marriages",
+      },
+      {
+        id: "occasion-housewarming",
+        slug: "housewarming",
+        label: "Housewarming",
+        imageSrc: "/images/occasion-housewarming.jpg",
+        imageAlt: "925 pure silver housewarming pooja and tableware",
+        href: "/categories/housewarming",
+      },
+      {
+        id: "occasion-festivals",
+        slug: "festivals",
+        label: "Festivals",
+        imageSrc: "/images/occasion-festivals.jpg",
+        imageAlt: "925 pure silver festival gifts and silverware",
+        href: "/categories/festivals",
+      },
+    ],
   };
 }
 
 export async function getBestSellersData(): Promise<BestSellersViewModel> {
+  const { products } = await loadCatalogueWithCategories().catch(() => ({
+    products: [] as BestSellerProductViewModel[],
+  }));
+
   return {
     id: "best-sellers",
     heading: "Best Sellers",
     ctaLabel: "Shop Best Sellers",
-    ctaHref: "/collections/best-sellers",
-    products: [
-      {
-        id: "bs-1",
-        slug: "open-circle-silver-ring",
-        name: "Open Circle Sterling Silver Ring",
-        formattedPrice: "₹3,450",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Open Circle 925 sterling silver ring",
-        href: "/products/open-circle-silver-ring",
-      },
-      {
-        id: "bs-2",
-        slug: "mother-of-pearl-swirl-earrings",
-        name: "Mother of Pearl Swirl Earrings",
-        formattedPrice: "₹2,890",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Mother of Pearl Swirl 925 sterling silver earrings",
-        href: "/products/mother-of-pearl-swirl-earrings",
-      },
-      {
-        id: "bs-3",
-        slug: "lotus-flower-silver-ring",
-        name: "Lotus Flower Silver Ring",
-        formattedPrice: "₹4,150",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Lotus Flower 925 sterling silver ring",
-        href: "/products/lotus-flower-silver-ring",
-      },
-      {
-        id: "bs-4",
-        slug: "hammered-oval-pendant",
-        name: "Hammered Oval Silver Pendant",
-        formattedPrice: "₹2,460",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Hammered Oval 925 sterling silver pendant",
-        href: "/products/hammered-oval-pendant",
-      },
-    ],
+    ctaHref: "/collections/all",
+    products: products.slice(0, 4),
   };
 }
 
 export async function getNewArrivalsData(): Promise<BestSellersViewModel> {
+  const { products } = await loadCatalogueWithCategories().catch(() => ({
+    products: [] as BestSellerProductViewModel[],
+  }));
+
+  const slice = products.slice(4, 8);
   return {
     id: "new-arrivals",
     heading: "New Arrivals",
     ctaLabel: "Shop New Arrivals",
-    ctaHref: "/collections/new-arrivals",
-    products: [
-      {
-        id: "na-1",
-        slug: "sculpted-wave-silver-ring",
-        name: "Sculpted Wave Sterling Silver Ring",
-        formattedPrice: "₹3,190",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Sculpted Wave 925 sterling silver ring",
-        href: "/products/sculpted-wave-silver-ring",
-      },
-      {
-        id: "na-2",
-        slug: "braided-cuff-silver-bracelet",
-        name: "Braided Cuff 925 Silver Bracelet",
-        formattedPrice: "₹5,250",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Braided Cuff 925 sterling silver bracelet",
-        href: "/products/braided-cuff-silver-bracelet",
-      },
-      {
-        id: "na-3",
-        slug: "teardrop-polish-stud-earrings",
-        name: "Teardrop Polish Silver Earrings",
-        formattedPrice: "₹2,650",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Teardrop Polish 925 sterling silver earrings",
-        href: "/products/teardrop-polish-stud-earrings",
-      },
-      {
-        id: "na-4",
-        slug: "twisted-link-silver-necklace",
-        name: "Twisted Link 925 Silver Necklace",
-        formattedPrice: "₹6,490",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Twisted Link 925 sterling silver necklace",
-        href: "/products/twisted-link-silver-necklace",
-      },
-    ],
-  };
-}
-
-export async function getGiftByRelationData(): Promise<GiftByRelationViewModel> {
-  return {
-    heading: "Gift for Relation",
-    relations: [
-      {
-        id: "relation-mother",
-        slug: "gifts-for-mother",
-        roleLabel: "Mother",
-        tagline: "Timeless elegance",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "925 sterling silver jewellery gifts for mother",
-        href: "/collections/gifts-for-mother",
-      },
-      {
-        id: "relation-wife",
-        slug: "gifts-for-wife",
-        roleLabel: "Wife",
-        tagline: "Romantic heirlooms",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "925 sterling silver jewellery gifts for wife",
-        href: "/collections/gifts-for-wife",
-      },
-      {
-        id: "relation-sister",
-        slug: "gifts-for-sister",
-        roleLabel: "Sister",
-        tagline: "Everyday sparkle",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "925 sterling silver jewellery gifts for sister",
-        href: "/collections/gifts-for-sister",
-      },
-      {
-        id: "relation-husband",
-        slug: "gifts-for-husband",
-        roleLabel: "Husband",
-        tagline: "Refined classics",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "925 sterling silver jewellery gifts for husband",
-        href: "/collections/gifts-for-husband",
-      },
-      {
-        id: "relation-brother",
-        slug: "gifts-for-brother",
-        roleLabel: "Brother",
-        tagline: "Bold & minimal",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "925 sterling silver jewellery gifts for brother",
-        href: "/collections/gifts-for-brother",
-      },
-      {
-        id: "relation-friends",
-        slug: "gifts-for-friends",
-        roleLabel: "Friends",
-        tagline: "Meaningful keepsakes",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "925 sterling silver jewellery gifts for friends",
-        href: "/collections/gifts-for-friends",
-      },
-    ],
+    ctaHref: "/collections/all",
+    products: slice.length > 0 ? slice : products.slice(0, 4),
   };
 }
 
 export async function getExploreCollectionData(): Promise<BestSellersViewModel> {
+  const { products } = await loadCatalogueWithCategories().catch(() => ({
+    products: [] as BestSellerProductViewModel[],
+  }));
+
   return {
     id: "explore-collection",
     heading: "Explore Collection",
     ctaLabel: "Shop All",
     ctaHref: "/collections/all",
-    products: [
-      {
-        id: "ec-1",
-        slug: "classic-curb-silver-bracelet",
-        name: "Classic Curb 925 Silver Bracelet",
-        formattedPrice: "₹4,250",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Classic Curb 925 sterling silver bracelet",
-        href: "/products/classic-curb-silver-bracelet",
-      },
-      {
-        id: "ec-2",
-        slug: "signet-matte-silver-ring",
-        name: "Matte Signet Sterling Silver Ring",
-        formattedPrice: "₹3,690",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Matte Signet 925 sterling silver ring",
-        href: "/products/signet-matte-silver-ring",
-      },
-      {
-        id: "ec-3",
-        slug: "minimal-box-chain-necklace",
-        name: "Minimal Box Chain Silver Necklace",
-        formattedPrice: "₹5,490",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Minimal Box Chain 925 sterling silver necklace",
-        href: "/products/minimal-box-chain-necklace",
-      },
-      {
-        id: "ec-4",
-        slug: "sculpted-hoop-silver-earrings",
-        name: "Sculpted Hoop Silver Earrings",
-        formattedPrice: "₹2,750",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Sculpted Hoop 925 sterling silver earrings",
-        href: "/products/sculpted-hoop-silver-earrings",
-      },
-      {
-        id: "ec-5",
-        slug: "twisted-wire-bangle",
-        name: "Twisted Wire 925 Silver Bangle",
-        formattedPrice: "₹4,890",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Twisted Wire 925 sterling silver bangle",
-        href: "/products/twisted-wire-bangle",
-      },
-      {
-        id: "ec-6",
-        slug: "oxidised-floral-studs",
-        name: "Oxidised Floral Silver Studs",
-        formattedPrice: "₹1,950",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Oxidised Floral 925 sterling silver studs",
-        href: "/products/oxidised-floral-studs",
-      },
-      {
-        id: "ec-7",
-        slug: "herringbone-flat-silver-chain",
-        name: "Herringbone Flat Silver Chain",
-        formattedPrice: "₹6,150",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Herringbone Flat 925 sterling silver chain",
-        href: "/products/herringbone-flat-silver-chain",
-      },
-      {
-        id: "ec-8",
-        slug: "crescent-bar-pendant",
-        name: "Crescent Bar Sterling Pendant",
-        formattedPrice: "₹2,390",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Crescent Bar 925 sterling silver pendant",
-        href: "/products/crescent-bar-pendant",
-      },
-      {
-        id: "ec-9",
-        slug: "stackable-dome-silver-ring",
-        name: "Stackable Dome Silver Ring",
-        formattedPrice: "₹2,850",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Stackable Dome 925 sterling silver ring",
-        href: "/products/stackable-dome-silver-ring",
-      },
-      {
-        id: "ec-10",
-        slug: "pearl-drop-silver-earrings",
-        name: "Pearl Drop 925 Silver Earrings",
-        formattedPrice: "₹3,150",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Pearl Drop 925 sterling silver earrings",
-        href: "/products/pearl-drop-silver-earrings",
-      },
-      {
-        id: "ec-11",
-        slug: "woven-kada-silver-cuff",
-        name: "Woven Kada Sterling Silver Cuff",
-        formattedPrice: "₹5,990",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Woven Kada 925 sterling silver cuff",
-        href: "/products/woven-kada-silver-cuff",
-      },
-      {
-        id: "ec-12",
-        slug: "solitaire-zircon-pendant",
-        name: "Solitaire Zircon Silver Pendant",
-        formattedPrice: "₹2,690",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Solitaire Zircon 925 sterling silver pendant",
-        href: "/products/solitaire-zircon-pendant",
-      },
-      {
-        id: "ec-13",
-        slug: "hammered-band-silver-ring",
-        name: "Hammered Band 925 Silver Ring",
-        formattedPrice: "₹2,490",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Hammered Band 925 sterling silver ring",
-        href: "/products/hammered-band-silver-ring",
-      },
-      {
-        id: "ec-14",
-        slug: "delicate-anklet-silver-pair",
-        name: "Delicate 925 Silver Anklet Pair",
-        formattedPrice: "₹3,890",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Delicate 925 sterling silver anklet pair",
-        href: "/products/delicate-anklet-silver-pair",
-      },
-      {
-        id: "ec-15",
-        slug: "linked-oval-charm-bracelet",
-        name: "Linked Oval Charm Bracelet",
-        formattedPrice: "₹4,450",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Linked Oval 925 sterling silver charm bracelet",
-        href: "/products/linked-oval-charm-bracelet",
-      },
-      {
-        id: "ec-16",
-        slug: "beaded-choker-silver-necklace",
-        name: "Beaded Choker 925 Silver Necklace",
-        formattedPrice: "₹6,890",
-        imageSrc: "/images/hero-silver.jpg",
-        imageAlt: "Beaded Choker 925 sterling silver necklace",
-        href: "/products/beaded-choker-silver-necklace",
-      },
-    ],
+    products: products.slice(0, 16),
+  };
+}
+
+export async function getAllCatalogueProducts(): Promise<
+  BestSellerProductViewModel[]
+> {
+  const { products } = await loadCatalogueWithCategories().catch(() => ({
+    products: [] as BestSellerProductViewModel[],
+  }));
+  return products;
+}
+
+export async function getSimilarProductsData(
+  currentSlug: string,
+  category?: string
+): Promise<BestSellersViewModel> {
+  const allProducts = (await getAllCatalogueProducts()).filter(
+    (product) => product.slug !== currentSlug
+  );
+
+  const normalizedCategory = category?.trim().toLowerCase() ?? "";
+  const categoryStem = normalizedCategory.endsWith("s")
+    ? normalizedCategory.slice(0, -1)
+    : normalizedCategory;
+
+  const matching: BestSellerProductViewModel[] = [];
+  const rest: BestSellerProductViewModel[] = [];
+
+  for (const product of allProducts) {
+    const haystack =
+      `${product.name} ${product.slug} ${(product.categories ?? []).join(" ")}`.toLowerCase();
+    if (categoryStem && haystack.includes(categoryStem)) {
+      matching.push(product);
+    } else {
+      rest.push(product);
+    }
+  }
+
+  return {
+    id: "see-similar",
+    heading: "See Similar",
+    ctaLabel: "Shop All",
+    ctaHref: "/collections/all",
+    products: [...matching, ...rest].slice(0, 4),
+  };
+}
+
+const CATEGORY_KEYWORDS: Record<string, readonly string[]> = {
+  jewellery: [
+    "ring",
+    "bracelet",
+    "bangle",
+    "cuff",
+    "kada",
+    "necklace",
+    "chain",
+    "earring",
+    "pendant",
+    "anklet",
+    "haram",
+  ],
+  pooja: ["pooja", "diya", "kalash", "thali", "idol", "silverware"],
+  dining: ["dining", "bowl", "glass", "spoon", "tumbler", "plate", "silverware"],
+  women: ["necklace", "haram", "bracelet", "earring", "anklet", "pendant", "bangle", "ring"],
+  men: ["chain", "curb", "signet", "cuff", "bracelet", "band", "ring"],
+  kids: ["bangle", "bracelet", "anklet", "charm", "pendant"],
+  marriages: ["necklace", "haram", "bangle", "earring", "bracelet", "anklet", "diya", "bowl"],
+  housewarming: ["pooja", "diya", "kalash", "bowl", "glass", "tumbler", "thali"],
+  festivals: ["pendant", "bangle", "necklace", "earring", "bracelet", "diya", "bowl"],
+  bracelets: ["bracelet", "bangle", "cuff", "kada"],
+  rings: ["ring"],
+  necklaces: ["necklace", "chain", "choker", "haram"],
+  earrings: ["earring", "stud", "jhumka"],
+  pendants: ["pendant", "charm"],
+  chains: ["chain", "necklace"],
+  anklets: ["anklet", "payal"],
+  "silver-rings": ["ring"],
+  "silver-necklaces": ["necklace", "haram"],
+  "silver-earrings": ["earring", "stud"],
+  "pure-silverware": ["pooja", "diya", "kalash", "bowl", "tumbler"],
+};
+
+function formatTitleCase(value: string): string {
+  return value
+    .split("-")
+    .map((part) =>
+      part.length > 0
+        ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()
+        : part
+    )
+    .join(" ");
+}
+
+export async function getCategoryPageData(
+  slug: string
+): Promise<CategoryPageViewModel | null> {
+  const [{ products: allProducts, rawProducts, categoryIdBySlug }, shopCategories] =
+    await Promise.all([
+      loadCatalogueWithCategories().catch(() => ({
+        products: [] as BestSellerProductViewModel[],
+        rawProducts: [] as ProductCard[],
+        categoryIdBySlug: new Map<string, string>(),
+        categoryNameById: new Map<string, string>(),
+      })),
+      getShopByCategoryData(),
+    ]);
+
+  const normalizedSlug = slug.trim().toLowerCase();
+  const siblingCategories = shopCategories.categories.map((item) => ({
+    slug: item.slug,
+    label: item.label,
+    href: item.href,
+  }));
+
+  if (normalizedSlug === "all") {
+    return {
+      slug: "all",
+      title: "All Categories",
+      productCount: allProducts.length,
+      products: allProducts,
+      siblingCategories,
+    };
+  }
+
+  // Exact backend category slug match first
+  const exactCatId = categoryIdBySlug.get(normalizedSlug);
+  if (exactCatId) {
+    const matchedIds = new Set(
+      rawProducts.filter((p) => p.categoryId === exactCatId).map((p) => p.id)
+    );
+    const exactProducts = allProducts.filter((p) => matchedIds.has(p.id));
+    if (exactProducts.length > 0) {
+      return {
+        slug: normalizedSlug,
+        title: formatTitleCase(normalizedSlug),
+        productCount: exactProducts.length,
+        products: exactProducts,
+        siblingCategories,
+      };
+    }
+  }
+
+  let title: string;
+  let audienceLabel: string | undefined;
+  let categoryKey: string;
+
+  const legacyMatch = /^(women|men)-([a-z]+)$/.exec(normalizedSlug);
+
+  if (legacyMatch) {
+    audienceLabel = legacyMatch[1] === "men" ? "Men" : "Women";
+    categoryKey = legacyMatch[2] ?? normalizedSlug;
+    title = `${audienceLabel}'s ${formatTitleCase(categoryKey)}`;
+  } else if (normalizedSlug in CATEGORY_KEYWORDS) {
+    categoryKey = normalizedSlug;
+    title = formatTitleCase(normalizedSlug);
+  } else {
+    return null;
+  }
+
+  const keywords = CATEGORY_KEYWORDS[categoryKey] ?? [categoryKey];
+  const filtered = allProducts.filter((product) => {
+    const haystack =
+      `${product.name} ${product.slug} ${(product.categories ?? []).join(" ")}`.toLowerCase();
+    return keywords.some((kw) => haystack.includes(kw));
+  });
+
+  const products = filtered.length > 0 ? filtered : allProducts;
+
+  return {
+    slug: normalizedSlug,
+    title,
+    audienceLabel,
+    productCount: products.length,
+    products,
+    siblingCategories,
+  };
+}
+
+export async function getCollectionPageData(
+  slug: string
+): Promise<CategoryPageViewModel | null> {
+  const normalizedSlug = slug.trim().toLowerCase();
+  const [{ products: allProducts, rawProducts }, collectionsRes] =
+    await Promise.all([
+      loadCatalogueWithCategories().catch(() => ({
+        products: [] as BestSellerProductViewModel[],
+        rawProducts: [] as ProductCard[],
+        categoryIdBySlug: new Map<string, string>(),
+        categoryNameById: new Map<string, string>(),
+      })),
+      fetchPublicCollections().catch(() => ({ items: [] })),
+    ]);
+
+  const siblingCategories = collectionsRes.items.map((item) => ({
+    slug: item.slug,
+    label: item.title,
+    href: `/collections/${item.slug}`,
+  }));
+
+  if (normalizedSlug === "all") {
+    return {
+      slug: "all",
+      title: "All Jewellery & Silverware",
+      productCount: allProducts.length,
+      products: allProducts,
+      siblingCategories,
+    };
+  }
+
+  const exactCollection = collectionsRes.items.find(
+    (item) => item.slug.toLowerCase() === normalizedSlug
+  );
+  if (exactCollection) {
+    const matchedIds = new Set(
+      rawProducts
+        .filter((p) => p.primaryCollectionId === exactCollection.id)
+        .map((p) => p.id)
+    );
+    const collectionProducts = allProducts.filter((p) => matchedIds.has(p.id));
+    return {
+      slug: exactCollection.slug,
+      title: exactCollection.title,
+      productCount: collectionProducts.length,
+      products: collectionProducts,
+      siblingCategories,
+    };
+  }
+
+  return {
+    slug: normalizedSlug,
+    title: formatTitleCase(normalizedSlug),
+    productCount: allProducts.length,
+    products: allProducts,
+    siblingCategories,
   };
 }

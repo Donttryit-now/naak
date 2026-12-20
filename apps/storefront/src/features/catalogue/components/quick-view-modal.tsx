@@ -17,6 +17,7 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [wishlisted, setWishlisted] = useState(false);
   const [addedToCart, setAddedToCart] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -89,9 +90,27 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
     };
   }, [onClose]);
 
-  function handleAddToCart() {
-    setAddedToCart(true);
-    window.setTimeout(() => setAddedToCart(false), 1800);
+  async function handleAddToCart() {
+    if (!product || adding) return;
+    setAdding(true);
+    try {
+      const res = await fetch("/api/storefront/cart/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          variantId: product.defaultVariantId,
+          slug: product.slug,
+          quantity,
+        }),
+      });
+      if (res.ok) {
+        setAddedToCart(true);
+        window.dispatchEvent(new Event("sj:cart-updated"));
+        window.setTimeout(() => setAddedToCart(false), 1800);
+      }
+    } finally {
+      setAdding(false);
+    }
   }
 
   const availability = product?.availability ?? "In Stock";
@@ -200,9 +219,14 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
             <button
               type="button"
               className={styles.addToCartPrimary}
-              onClick={handleAddToCart}
+              disabled={adding}
+              onClick={() => void handleAddToCart()}
             >
-              {addedToCart ? "Added to Cart" : "Add to Cart"}
+              {addedToCart
+                ? "Added to Cart"
+                : adding
+                  ? "Adding..."
+                  : "Add to Cart"}
             </button>
 
             <div className={styles.metaList}>

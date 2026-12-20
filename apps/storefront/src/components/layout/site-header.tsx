@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { CartBagIcon, ProfileIcon, WishlistIcon } from "./header-icons";
+import { ProfileAuthTrigger } from "../../features/auth";
+import { CartBagIcon, WishlistIcon } from "./header-icons";
 import { HeaderSearch } from "./header-search";
 import { MobileHeaderControls } from "./mobile-header-controls";
 import styles from "./site-header.module.css";
@@ -15,9 +16,10 @@ export function SiteHeader() {
         <MobileHeaderControls />
 
         <nav className={styles.actions} aria-label="Account and bag">
-          <Link href="/account" className={styles.actionLink} aria-label="Account">
-            <ProfileIcon className={styles.actionIcon} />
-          </Link>
+          <ProfileAuthTrigger
+            className={styles.actionLink}
+            iconClassName={styles.actionIcon}
+          />
           <Link href="/wishlist" className={styles.actionLink} aria-label="Wishlist">
             <WishlistIcon className={styles.actionIcon} />
           </Link>

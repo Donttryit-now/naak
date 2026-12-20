@@ -1,0 +1,26 @@
+@import "../../../../packages/design-tokens/src/tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #f8f9fa;
+  color: #111827;
+  font-family: var(--font-family-sans), system-ui, -apple-system, sans-serif;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}

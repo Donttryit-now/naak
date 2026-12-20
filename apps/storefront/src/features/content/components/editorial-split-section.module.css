@@ -98,17 +98,34 @@
   }
 
   .grid {
-    grid-template-columns: 1fr;
-    gap: 4px;
+    display: flex;
+    flex-direction: row;
+    gap: 2px;
+  }
+
+  .panel {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .overlay {
-    gap: 14px;
-    padding: 0 16px 36px;
+    gap: 10px;
+    padding: 0 10px 20px;
   }
 
   .heading {
-    font-size: var(--editorial-split-heading-size-mobile);
+    font-size: 16px;
     line-height: 1.25;
+  }
+
+  .ctaButton {
+    min-width: 88px;
+    height: 34px;
+    padding: 4px 10px;
+  }
+
+  .ctaLabel {
+    font-size: 13px;
+    line-height: 1.2;
   }
 }

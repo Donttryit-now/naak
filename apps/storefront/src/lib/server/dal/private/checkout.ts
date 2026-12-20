@@ -1,0 +1,90 @@
+import {
+  createCheckoutSession,
+  getCheckoutSession,
+  getCheckoutSessionStatus,
+  initiateCheckoutPayment,
+  updateCheckoutSession,
+} from "@silver/api-client";
+import type {
+  CheckoutSessionResponse,
+  CheckoutSessionStatusResponse,
+  CreateCheckoutSessionRequest,
+  InitiateCheckoutPaymentResponse,
+  UpdateCheckoutSessionRequest,
+} from "@silver/api-contracts";
+import { createPublicApiConfig } from "../../../config/api";
+import { verifySession } from "../../auth/session";
+
+export async function createAuthenticatedCheckoutSession(
+  body: CreateCheckoutSessionRequest = {}
+): Promise<CheckoutSessionResponse> {
+  const session = await verifySession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const res = await createCheckoutSession(
+    createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" }),
+    body
+  );
+  return res.data;
+}
+
+export async function fetchAuthenticatedCheckoutSession(
+  sessionId: string
+): Promise<CheckoutSessionResponse> {
+  const session = await verifySession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const res = await getCheckoutSession(
+    createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" }),
+    sessionId
+  );
+  return res.data;
+}
+
+export async function updateAuthenticatedCheckoutSession(
+  sessionId: string,
+  body: UpdateCheckoutSessionRequest
+): Promise<CheckoutSessionResponse> {
+  const session = await verifySession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const res = await updateCheckoutSession(
+    createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" }),
+    sessionId,
+    body
+  );
+  return res.data;
+}
+
+export async function payAuthenticatedCheckoutSession(
+  sessionId: string,
+  idempotencyKey: string
+): Promise<InitiateCheckoutPaymentResponse> {
+  const session = await verifySession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const res = await initiateCheckoutPayment(
+    createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" }),
+    sessionId,
+    idempotencyKey
+  );
+  return res.data;
+}
+
+export async function fetchAuthenticatedCheckoutStatus(
+  sessionId: string
+): Promise<CheckoutSessionStatusResponse> {
+  const session = await verifySession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const res = await getCheckoutSessionStatus(
+    createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" }),
+    sessionId
+  );
+  return res.data;
+}

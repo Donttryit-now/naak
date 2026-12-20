@@ -3,10 +3,26 @@
   "private": true,
   "workspaces": [
     "apps/storefront",
-    "packages/design-tokens"
+    "apps/admin",
+    "apps/api",
+    "packages/design-tokens",
+    "packages/api-contracts",
+    "packages/domain",
+    "packages/api-client",
+    "tests/contract"
   ],
   "scripts": {
     "dev:storefront": "npm run dev --workspace=apps/storefront",
-    "build:storefront": "npm run build --workspace=apps/storefront"
+    "dev:admin": "npm run dev --workspace=apps/admin",
+    "dev:api": "npm run dev --workspace=api",
+    "build:storefront": "npm run build --workspace=apps/storefront",
+    "build:admin": "npm run build --workspace=apps/admin",
+    "typecheck:storefront": "npm run typecheck --workspace=apps/storefront",
+    "typecheck:admin": "npm run typecheck --workspace=apps/admin",
+    "typecheck:api": "npm run typecheck --workspace=api",
+    "test:api": "npm run test:verify --workspace=api",
+    "test:contract": "npm run test --workspace=@silver/contract-tests",
+    "db:migrate:local": "npm run db:migrate:local --workspace=api",
+    "db:seed:local": "npm run db:seed:local --workspace=api"
   }
 }

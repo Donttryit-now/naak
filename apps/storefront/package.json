@@ -6,15 +6,22 @@
         "dev": "next dev",
         "build": "next build",
         "start": "next start",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "build:cf": "opennextjs-cloudflare build",
+        "preview:cf": "opennextjs-cloudflare preview",
+        "deploy:cf": "opennextjs-cloudflare deploy"
     },
     "dependencies": {
         "@silver-jewellery/design-tokens": "*",
+        "@silver/api-client": "*",
+        "@silver/api-contracts": "*",
+        "@silver/domain": "*",
         "next": "^15.2.0",
         "react": "^19.0.0",
         "react-dom": "^19.0.0"
     },
     "devDependencies": {
+        "@opennextjs/cloudflare": "^1.21.2",
         "@types/node": "^22.0.0",
         "@types/react": "^19.0.0",
         "@types/react-dom": "^19.0.0",

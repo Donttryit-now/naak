@@ -7,15 +7,7 @@ interface ShopByCategorySectionProps {
 }
 
 export function ShopByCategorySection({ data }: ShopByCategorySectionProps) {
-  if (!data) {
-    return null;
-  }
-
-  const hasItems =
-    data.categoriesByAudience.women.length > 0 ||
-    data.categoriesByAudience.men.length > 0;
-
-  if (!hasItems) {
+  if (!data || data.categories.length === 0) {
     return null;
   }
 
@@ -23,12 +15,13 @@ export function ShopByCategorySection({ data }: ShopByCategorySectionProps) {
 
   return (
     <section className={styles.section} aria-labelledby={headingId}>
-      <CategoryShowcase
-        headingId={headingId}
-        heading={data.heading}
-        defaultAudience={data.defaultAudience}
-        categoriesByAudience={data.categoriesByAudience}
-      />
+      <div className={styles.headerRow}>
+        <h2 id={headingId} className={styles.heading}>
+          {data.heading}
+        </h2>
+      </div>
+
+      <CategoryShowcase categories={data.categories.slice(0, 3)} />
     </section>
   );
 }

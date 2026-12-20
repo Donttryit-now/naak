@@ -1,7 +1,7 @@
 import type {
-  EditorialSplitViewModel,
-  FeatureBannerViewModel,
-  HeroSectionViewModel,
+    EditorialSplitViewModel,
+    FeatureBannerViewModel,
+    HeroSectionViewModel,
 } from "./types";
 
 export async function getHomeHeroContent(): Promise<HeroSectionViewModel> {
@@ -11,7 +11,7 @@ export async function getHomeHeroContent(): Promise<HeroSectionViewModel> {
         subheading: "Handcrafted silver jewellery for everyday elegance",
         ctaLabel: "Shop Now",
         ctaHref: "/collections/all",
-        imageSrc: "/images/hero-silver.jpg",
+        imageSrc: "/images/hero-banner.jpg",
         imageAlt: "Handcrafted 925 sterling silver jewellery showcase",
     };
 }
@@ -21,33 +21,33 @@ export async function getEditorialSplitContent(): Promise<EditorialSplitViewMode
     return {
         panels: [
             {
-                id: "statement-pieces",
-                heading: "Statement Pieces",
+                id: "divine-collection",
+                heading: "Divine Collection",
                 ctaLabel: "Shop",
-                ctaHref: "/collections/statement-pieces",
-                imageSrc: "/images/hero-silver.jpg",
-                imageAlt: "Statement 925 sterling silver rings and bracelets",
+                ctaHref: "/collections/divine-collection",
+                imageSrc: "/images/divine-collection.jpg",
+                imageAlt: "Divine 925 pure silver sacred idols and pooja collection",
             },
             {
-                id: "everyday-essentials",
-                heading: "Everyday Essentials",
+                id: "silver-jewellery-edit",
+                heading: "Silver Jewellery Edit",
                 ctaLabel: "Shop",
-                ctaHref: "/collections/everyday-essentials",
-                imageSrc: "/images/hero-silver.jpg",
-                imageAlt: "Everyday 925 sterling silver earrings",
+                ctaHref: "/collections/silver-jewellery-edit",
+                imageSrc: "/images/silver-jewellery-edit.jpg",
+                imageAlt: "Curated 925 sterling silver jewellery edit",
             },
         ],
     };
 }
 
 export async function getAllProductsBannerContent(): Promise<FeatureBannerViewModel> {
-  return {
-    id: "all-products",
-    heading: "All Products",
-    ctaLabel: "Shop All",
-    ctaAriaLabel: "Shop all products",
-    ctaHref: "/collections/all",
-    imageSrc: "/images/hero-silver.jpg",
-    imageAlt: "925 sterling silver rings collection",
-  };
+    return {
+        id: "all-products",
+        heading: "All Products",
+        ctaLabel: "Shop All",
+        ctaAriaLabel: "Shop all products",
+        ctaHref: "/collections/all",
+        imageSrc: "/images/hero-silver.jpg",
+        imageAlt: "925 sterling silver rings collection",
+    };
 }

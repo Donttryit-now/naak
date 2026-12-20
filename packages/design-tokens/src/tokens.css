@@ -108,22 +108,37 @@
         --gift-relation-max-width: 1520.8px;
         --gift-relation-height-desktop: 712px;
 
-  /* Product Card Hover & Quick View Modal */
-  --card-quickview-height: 50px;
-  --card-addtocart-height: 41.6px;
-  --card-addtocart-padding: 8px 15px;
-  --card-addtocart-color: #262626;
-  --quickview-width: 950px;
-  --quickview-height: 592px;
-  --quickview-media-col-width: 475px;
-  --quickview-media-width: 460px;
-  --quickview-media-height: 613px;
-  --quickview-media-padding: 0px 15px 0px 0px;
-  --quickview-title-size: 16px;
-  --quickview-price-size: 22px;
-  --quickview-price-margin: 0px 0px 20px;
-  --quickview-meta-color: #878787;
-  --quickview-meta-margin: 0px 0px 5px;
+        /* Product Card Hover & Quick View Modal */
+        --card-quickview-height: 50px;
+        --card-addtocart-height: 41.6px;
+        --card-addtocart-padding: 8px 15px;
+        --card-addtocart-color: #262626;
+        --quickview-width: 950px;
+        --quickview-height: 592px;
+        --quickview-media-col-width: 475px;
+        --quickview-media-width: 460px;
+        --quickview-media-height: 613px;
+        --quickview-media-padding: 0px 15px 0px 0px;
+        --quickview-title-size: 16px;
+        --quickview-price-size: 22px;
+        --quickview-price-margin: 0px 0px 20px;
+        --quickview-meta-color: #878787;
+        --quickview-meta-margin: 0px 0px 5px;
+
+        /* Product Detail Page (PDP) */
+        --pdp-max-width: 1520.8px;
+        --pdp-gallery-image-width: 443.56px;
+        --pdp-gallery-image-height: 554.45px;
+        --pdp-gallery-gap: 2px;
+        --pdp-gallery-width: 890px;
+
+  /* Floating Silver Auth Modal */
+  --auth-modal-bg: #f3f5f8;
+  --auth-panel-bg: #e7ebf1;
+  --auth-panel-border: #cfd7e3;
+  --auth-accent-dark: #1c222b;
+  --auth-accent-silver: #5e6a7b;
+  --auth-ribbon-bg: linear-gradient(135deg, #ffffff 0%, #dde3ec 100%);
 
         /* Focus */
         --focus-outline-width: 2px;
