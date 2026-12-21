@@ -29,7 +29,7 @@ export default function AdminStaffAccessPage() {
   const [err, setErr] = useState("");
 
   async function load() {
-    const res = await fetch("/api/admin/staff", { cache: "no-store" });
+    const res = await fetch("/admin/api/admin/staff", { cache: "no-store" });
     const b = (await res.json()) as { items?: StaffRow[]; error?: { message?: string } };
     if (res.ok) setStaff(b.items ?? []);
     else setErr(b.error?.message ?? "Failed to load staff directory.");
@@ -42,7 +42,7 @@ export default function AdminStaffAccessPage() {
   async function createStaff(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/staff", {
+    const res = await fetch("/admin/api/admin/staff", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: email.trim(), fullName: fullName.trim(), role, password }),
@@ -56,7 +56,7 @@ export default function AdminStaffAccessPage() {
 
   async function toggleActive(s: StaffRow) {
     setMsg(""); setErr("");
-    const res = await fetch(`/api/admin/staff/${encodeURIComponent(s.id)}`, {
+    const res = await fetch(`/admin/api/admin/staff/${encodeURIComponent(s.id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: !s.isActive }),
@@ -69,7 +69,7 @@ export default function AdminStaffAccessPage() {
   async function changeOwnPassword(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/auth/change-password", {
+    const res = await fetch("/admin/api/admin/auth/change-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ currentPassword, newPassword }),

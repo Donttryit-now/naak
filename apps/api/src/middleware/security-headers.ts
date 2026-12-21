@@ -49,6 +49,7 @@ export const securityHeadersMiddleware = createMiddleware<AppEnv>(
       "Content-Security-Policy",
       isDocsRoute ? SCALAR_DOCS_CSP : STRICT_API_CSP
     );
+    c.header("X-Robots-Tag", "noindex, nofollow, noarchive");
     c.header("Vary", "Origin");
 
     // Strict CORS allowlist enforcement

@@ -11,8 +11,9 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: "Admin Console | Silver Jewellery",
-  description: "Back-office operations console for Silver Jewellery.",
+  title: "Admin Console | Shri Gaajanmaa Silver",
+  description: "Back-office operations console for Shri Gaajanmaa Silver.",
+  robots: { index: false, follow: false, nocache: true },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

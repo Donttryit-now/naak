@@ -12,6 +12,8 @@ import {
   getProductPriceAndAvailability,
 } from "../../../../features/product-detail/server";
 
+export const dynamic = "force-dynamic";
+
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
 }

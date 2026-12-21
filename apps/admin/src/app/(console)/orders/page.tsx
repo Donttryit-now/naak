@@ -31,7 +31,7 @@ export default function AdminOrdersPage() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const res = await fetch("/api/admin/orders?limit=50", { cache: "no-store" });
+      const res = await fetch("/admin/api/admin/orders?limit=50", { cache: "no-store" });
       const data = (await res.json()) as { items?: OrderSummaryDto[]; error?: { message?: string } };
       if (!res.ok) {
         setErrorMsg(data.error?.message ?? "Unable to load orders.");

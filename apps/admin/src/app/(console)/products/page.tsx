@@ -39,8 +39,8 @@ interface AdminCat {
 function resolvePreview(key: string | null): string | null {
   if (!key) return null;
   if (key.startsWith("/") || key.startsWith("http")) return key;
-  const base = process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.replace(/\/+$/, "");
-  return base ? `${base}/${key}` : null;
+  const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim() || "/v1/media").replace(/\/+$/, "");
+  return `${base}/${key.replace(/^\/+/, "")}`;
 }
 
 export default function AdminProductsPage() {
@@ -79,7 +79,7 @@ export default function AdminProductsPage() {
   async function load() {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/catalogue/products", { cache: "no-store" });
+      const res = await fetch("/admin/api/admin/catalogue/products", { cache: "no-store" });
       const data = (await res.json()) as {
         items?: AdminProductItem[];
         categories?: AdminCat[];
@@ -128,7 +128,7 @@ export default function AdminProductsPage() {
     setErr("");
     const mInt = Math.round(Number(editMakingVal) * 100);
     const sInt = Math.round(Number(editStoneRupees) * 100);
-    const res = await fetch(`/api/admin/products/${encodeURIComponent(editing.id)}`, {
+    const res = await fetch(`/admin/api/admin/products/${encodeURIComponent(editing.id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -157,7 +157,7 @@ export default function AdminProductsPage() {
     setErr("");
     const weightMg = Math.round(Number(netWeightGrams) * 1000);
     const makingValue = Math.round(Number(makingRupeesOrPct) * 100);
-    const res = await fetch("/api/admin/products", {
+    const res = await fetch("/admin/api/admin/products", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -210,7 +210,7 @@ export default function AdminProductsPage() {
     try {
       const fd = new FormData();
       fd.append("file", uploadFile);
-      const upRes = await fetch("/api/admin/media/upload?purpose=PRODUCT_MEDIA", {
+      const upRes = await fetch("/admin/api/admin/media/upload?purpose=PRODUCT_MEDIA", {
         method: "POST",
         body: fd,
       });
@@ -224,7 +224,7 @@ export default function AdminProductsPage() {
         return;
       }
       const p = products.find((item) => item.id === uploadProductId);
-      const attRes = await fetch(`/api/admin/products/${encodeURIComponent(uploadProductId)}/media`, {
+      const attRes = await fetch(`/admin/api/admin/products/${encodeURIComponent(uploadProductId)}/media`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

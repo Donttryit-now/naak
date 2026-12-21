@@ -34,9 +34,9 @@ export default function AdminMetalRatesPage() {
 
   async function load() {
     const [rRes, cRes, hRes] = await Promise.all([
-      fetch("/api/admin/pricing/ibja-lock", { cache: "no-store" }),
-      fetch("/api/admin/pricing/compliance", { cache: "no-store" }),
-      fetch("/api/admin/pricing/history", { cache: "no-store" }),
+      fetch("/admin/api/admin/pricing/ibja-lock", { cache: "no-store" }),
+      fetch("/admin/api/admin/pricing/compliance", { cache: "no-store" }),
+      fetch("/admin/api/admin/pricing/history", { cache: "no-store" }),
     ]);
     if (rRes.ok) {
       const rData = (await rRes.json()) as CurrentMetalRateResponse;
@@ -62,7 +62,7 @@ export default function AdminMetalRatesPage() {
   async function handleLock(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/pricing/ibja-lock", {
+    const res = await fetch("/admin/api/admin/pricing/ibja-lock", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -80,7 +80,7 @@ export default function AdminMetalRatesPage() {
     e.preventDefault();
     if (!comp) return;
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/pricing/compliance", {
+    const res = await fetch("/admin/api/admin/pricing/compliance", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

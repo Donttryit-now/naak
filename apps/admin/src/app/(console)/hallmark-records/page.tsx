@@ -55,7 +55,7 @@ export default function AdminHallmarkRecordsPage() {
   const [licenceNo, setLicenceNo] = useState("CM/L-9250001");
 
   async function load() {
-    const res = await fetch("/api/admin/inventory/overview", { cache: "no-store" });
+    const res = await fetch("/admin/api/admin/inventory/overview", { cache: "no-store" });
     const b = (await res.json()) as { pieces?: PieceRow[]; variants?: VariantOpt[]; stores?: StoreOpt[]; error?: { message?: string } };
     if (!res.ok) { setErr(b.error?.message ?? "Failed to load hallmark records."); return; }
     setPieces(b.pieces ?? []);
@@ -77,7 +77,7 @@ export default function AdminHallmarkRecordsPage() {
     if (!v) return;
     const grossMg = Math.round(Number(grossG) * 1000);
     const lessMg = Math.round(Number(lessG) * 1000);
-    const res = await fetch("/api/admin/inventory/pieces", {
+    const res = await fetch("/admin/api/admin/inventory/pieces", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -102,7 +102,7 @@ export default function AdminHallmarkRecordsPage() {
     if (!pieceId) return;
     setMsg(""); setErr("");
     const p = pieces.find((x) => x.id === pieceId);
-    const res = await fetch(`/api/admin/inventory/pieces/${encodeURIComponent(pieceId)}/hallmark`, {
+    const res = await fetch(`/admin/api/admin/inventory/pieces/${encodeURIComponent(pieceId)}/hallmark`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

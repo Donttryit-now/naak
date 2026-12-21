@@ -38,7 +38,7 @@ export default function AdminContentPage() {
   const [err, setErr] = useState("");
 
   async function load(keepSlug?: string) {
-    const res = await fetch("/api/admin/content/blocks", { cache: "no-store" });
+    const res = await fetch("/admin/api/admin/content/blocks", { cache: "no-store" });
     const data = (await res.json()) as { items?: CmsBlock[]; error?: { message?: string } };
     if (!res.ok) {
       setErr(data.error?.message ?? "Failed to load content blocks.");
@@ -74,7 +74,7 @@ export default function AdminContentPage() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/admin/media/upload?purpose=COLLECTION_HERO", {
+      const res = await fetch("/admin/api/admin/media/upload?purpose=COLLECTION_HERO", {
         method: "POST",
         body: fd,
       });
@@ -97,7 +97,7 @@ export default function AdminContentPage() {
     setMsg("");
     setErr("");
     try {
-      const res = await fetch(`/api/admin/content/blocks/${encodeURIComponent(selectedSlug)}`, {
+      const res = await fetch(`/admin/api/admin/content/blocks/${encodeURIComponent(selectedSlug)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

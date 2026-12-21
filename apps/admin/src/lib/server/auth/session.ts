@@ -31,22 +31,37 @@ export async function setStaffSessionCookies(
     httpOnly: true,
     secure,
     sameSite: "lax",
-    path: "/",
+    path: "/admin",
     maxAge: Math.max(60, session.expiresInSeconds),
   });
   cookieStore.set(STAFF_REFRESH_COOKIE, session.refreshToken, {
     httpOnly: true,
     secure,
     sameSite: "lax",
-    path: "/",
+    path: "/admin",
     maxAge: 7 * 24 * 60 * 60,
   });
 }
 
 export async function clearStaffSessionCookies(): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.delete(STAFF_ACCESS_COOKIE);
-  cookieStore.delete(STAFF_REFRESH_COOKIE);
+  const secure = isSecureCookie();
+  for (const path of ["/admin", "/"]) {
+    cookieStore.set(STAFF_ACCESS_COOKIE, "", {
+      httpOnly: true,
+      secure,
+      sameSite: "lax",
+      path,
+      maxAge: 0,
+    });
+    cookieStore.set(STAFF_REFRESH_COOKIE, "", {
+      httpOnly: true,
+      secure,
+      sameSite: "lax",
+      path,
+      maxAge: 0,
+    });
+  }
 }
 
 export async function verifySession(): Promise<VerifiedStaffSession | null> {

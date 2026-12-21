@@ -85,7 +85,7 @@ export default function AdminOrderDetailPage() {
     setLoading(true);
     setErr("");
     try {
-      const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}`, { cache: "no-store" });
+      const res = await fetch(`/admin/api/admin/orders/${encodeURIComponent(orderId)}`, { cache: "no-store" });
       const body = (await res.json()) as OrderDetailPayload & { error?: { message?: string } };
       if (!res.ok) {
         setErr(body.error?.message ?? "Order not found.");
@@ -106,7 +106,7 @@ export default function AdminOrderDetailPage() {
     setMsg("");
     setErr("");
     try {
-      const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
+      const res = await fetch(`/admin/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fulfillmentStatus: next, note: note.trim() || undefined }),
@@ -129,7 +129,7 @@ export default function AdminOrderDetailPage() {
     setMsg("");
     setErr("");
     try {
-      const res = await fetch("/api/admin/shipments", {
+      const res = await fetch("/admin/api/admin/shipments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId }),
@@ -155,7 +155,7 @@ export default function AdminOrderDetailPage() {
     setMsg("");
     setErr("");
     try {
-      const res = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/dispatch-proof`, {
+      const res = await fetch(`/admin/api/admin/shipments/${encodeURIComponent(shipmentId)}/dispatch-proof`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dispatchProofR2Key: proofKey.trim() }),
@@ -178,7 +178,7 @@ export default function AdminOrderDetailPage() {
     setMsg("");
     setErr("");
     try {
-      const res = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/manifest`, {
+      const res = await fetch(`/admin/api/admin/shipments/${encodeURIComponent(shipmentId)}/manifest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",
@@ -197,7 +197,7 @@ export default function AdminOrderDetailPage() {
 
   async function viewInvoice() {
     setErr("");
-    const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/invoice`, { cache: "no-store" });
+    const res = await fetch(`/admin/api/admin/orders/${encodeURIComponent(orderId)}/invoice`, { cache: "no-store" });
     const body = (await res.json()) as Record<string, unknown> & { error?: { message?: string } };
     if (!res.ok) {
       setErr(body.error?.message ?? "Failed to verify archived invoice.");

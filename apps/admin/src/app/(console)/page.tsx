@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { InfoBar } from "../../components/ui/info-bar";
-import { formatInrPaise, getAdminApiBaseUrl } from "../../lib/config/api";
+import { adminServerFetch, formatInrPaise } from "../../lib/config/api";
 import { verifySession } from "../../lib/server/auth/session";
 import { fetchAdminOrdersAuthorized, fetchDashboardOverview } from "../../lib/server/dal/admin";
 
 async function fetchFlagsSummary(accessToken: string): Promise<Record<string, unknown>> {
   try {
-    const res = await fetch(`${getAdminApiBaseUrl()}/v1/admin/system/flags`, {
+    const res = await adminServerFetch("/v1/admin/system/flags", {
       headers: { Authorization: `Bearer ${accessToken}`, "X-Surface": "admin" },
       cache: "no-store",
     });

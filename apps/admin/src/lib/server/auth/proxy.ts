@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminApiBaseUrl } from "../../config/api";
+import { adminServerFetch } from "../../config/api";
 import { adminBffErrorResponse } from "./bff";
 import { verifySession } from "./session";
 
@@ -46,7 +46,7 @@ export async function adminApiProxy(
       }
     }
 
-    const upstream = await fetch(`${getAdminApiBaseUrl()}${upstreamPath}`, {
+    const upstream = await adminServerFetch(upstreamPath, {
       method,
       headers,
       body: bodyText,

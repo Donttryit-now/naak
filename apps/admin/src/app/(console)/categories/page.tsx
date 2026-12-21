@@ -43,7 +43,7 @@ export default function AdminCategoriesPage() {
   const [colDesc, setColDesc] = useState("");
 
   async function load() {
-    const res = await fetch("/api/admin/catalogue/products", { cache: "no-store" });
+    const res = await fetch("/admin/api/admin/catalogue/products", { cache: "no-store" });
     const data = (await res.json()) as { categories?: CatRow[]; collections?: ColRow[]; error?: { message?: string } };
     if (!res.ok) {
       setErr(data.error?.message ?? "Failed to load categories.");
@@ -60,7 +60,7 @@ export default function AdminCategoriesPage() {
   async function createCategory(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/categories", {
+    const res = await fetch("/admin/api/admin/categories", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -80,7 +80,7 @@ export default function AdminCategoriesPage() {
 
   async function toggleCategory(cat: CatRow, field: "isActive" | "isReturnable") {
     setMsg(""); setErr("");
-    const res = await fetch(`/api/admin/categories/${encodeURIComponent(cat.id)}`, {
+    const res = await fetch(`/admin/api/admin/categories/${encodeURIComponent(cat.id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ [field]: !cat[field] }),
@@ -93,7 +93,7 @@ export default function AdminCategoriesPage() {
   async function createCollection(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/collections", {
+    const res = await fetch("/admin/api/admin/collections", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: colTitle.trim(), slug: colSlug.trim().toLowerCase(), description: colDesc.trim() }),
@@ -107,7 +107,7 @@ export default function AdminCategoriesPage() {
 
   async function toggleCollection(col: ColRow) {
     setMsg(""); setErr("");
-    const res = await fetch(`/api/admin/collections/${encodeURIComponent(col.id)}`, {
+    const res = await fetch(`/admin/api/admin/collections/${encodeURIComponent(col.id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: !col.isActive }),

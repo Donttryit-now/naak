@@ -1,9 +1,43 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { ApiClientConfig } from "@silver/api-client";
 
 const DEFAULT_LOCAL_API_URL = "http://127.0.0.1:8787";
+const INTERNAL_API_ORIGIN = "https://api.internal";
 const DEFAULT_FALLBACK_IMAGE = "/images/hero-silver.jpg";
 
 export const DEFAULT_STOREFRONT_PINCODE = "560001";
+
+interface ServiceBindingFetcher {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+function getApiServiceBinding(): ServiceBindingFetcher | null {
+  try {
+    const ctx = getCloudflareContext();
+    const env = ctx?.env as Record<string, unknown> | undefined;
+    const binding = env?.API_SERVICE as ServiceBindingFetcher | undefined;
+    if (binding && typeof binding.fetch === "function") {
+      return binding;
+    }
+  } catch {
+    // Outside Cloudflare Workers runtime (e.g. local `next dev`).
+  }
+  return null;
+}
+
+function createApiServiceFetch(binding: ServiceBindingFetcher): typeof fetch {
+  return (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!init) {
+      return binding.fetch(input);
+    }
+    const {
+      cache: _cache,
+      next: _next,
+      ...rest
+    } = init as RequestInit & { cache?: unknown; next?: unknown };
+    return binding.fetch(input, rest);
+  };
+}
 
 export function getServerApiBaseUrl(): string {
   const configured =
@@ -18,6 +52,16 @@ export function getServerApiBaseUrl(): string {
 export function createPublicApiConfig(
   overrides: Partial<ApiClientConfig> = {}
 ): ApiClientConfig {
+  const binding = getApiServiceBinding();
+  if (binding) {
+    return {
+      baseUrl: INTERNAL_API_ORIGIN,
+      surface: "storefront",
+      channel: "online",
+      fetchImpl: createApiServiceFetch(binding),
+      ...overrides,
+    };
+  }
   return {
     baseUrl: getServerApiBaseUrl(),
     surface: "storefront",
@@ -48,11 +92,8 @@ export function resolveMediaUrl(
   ) {
     return trimmed;
   }
-  const mediaBase = process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim();
-  if (mediaBase) {
-    return `${mediaBase.replace(/\/+$/, "")}/${trimmed.replace(/^\/+/, "")}`;
-  }
-  return fallbackSrc;
+  const mediaBase = process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim() || "/v1/media";
+  return `${mediaBase.replace(/\/+$/, "")}/${trimmed.replace(/^\/+/, "")}`;
 }
 
 const inrFormatter = new Intl.NumberFormat("en-IN", {

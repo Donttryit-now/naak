@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminApiBaseUrl } from "@/lib/config/api";
+import { adminServerFetch } from "@/lib/config/api";
 import { adminBffErrorResponse } from "@/lib/server/auth/bff";
 import { verifySession } from "@/lib/server/auth/session";
 
@@ -53,8 +53,8 @@ export async function POST(req: NextRequest) {
         : "PRODUCT_MEDIA";
     const buffer = await file.arrayBuffer();
 
-    const upstream = await fetch(
-      `${getAdminApiBaseUrl()}/v1/admin/media/upload?purpose=${purpose}`,
+    const upstream = await adminServerFetch(
+      `/v1/admin/media/upload?purpose=${purpose}`,
       {
         method: "POST",
         headers: {

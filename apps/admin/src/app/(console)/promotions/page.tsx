@@ -31,7 +31,7 @@ export default function AdminPromotionsPage() {
   const [err, setErr] = useState("");
 
   async function load() {
-    const res = await fetch("/api/admin/promotions", { cache: "no-store" });
+    const res = await fetch("/admin/api/admin/promotions", { cache: "no-store" });
     const data = (await res.json()) as { items?: PromoRow[]; error?: { message?: string } };
     if (res.ok) setItems(data.items ?? []);
     else setErr(data.error?.message ?? "Failed to load promotions.");
@@ -44,7 +44,7 @@ export default function AdminPromotionsPage() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/promotions", {
+    const res = await fetch("/admin/api/admin/promotions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -68,7 +68,7 @@ export default function AdminPromotionsPage() {
 
   async function toggleActive(p: PromoRow) {
     setMsg(""); setErr("");
-    const res = await fetch(`/api/admin/promotions/${encodeURIComponent(p.id)}`, {
+    const res = await fetch(`/admin/api/admin/promotions/${encodeURIComponent(p.id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: p.is_active !== 1 }),

@@ -47,7 +47,7 @@ export default function AdminInventoryPage() {
   const [err, setErr] = useState("");
 
   async function load() {
-    const res = await fetch("/api/admin/inventory/overview", { cache: "no-store" });
+    const res = await fetch("/admin/api/admin/inventory/overview", { cache: "no-store" });
     const body = (await res.json()) as OverviewData & { error?: { message?: string } };
     if (!res.ok) { setErr(body.error?.message ?? "Failed to load inventory."); return; }
     setData(body);
@@ -62,7 +62,7 @@ export default function AdminInventoryPage() {
   async function handleUpdateStock(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/inventory/balances", {
+    const res = await fetch("/admin/api/admin/inventory/balances", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

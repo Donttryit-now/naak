@@ -26,8 +26,8 @@ export default function AdminAuditLogPage() {
 
   async function load() {
     const [lRes, fRes] = await Promise.all([
-      fetch("/api/admin/audit/logs", { cache: "no-store" }),
-      fetch("/api/admin/system/flags", { cache: "no-store" }),
+      fetch("/admin/api/admin/audit/logs", { cache: "no-store" }),
+      fetch("/admin/api/admin/system/flags", { cache: "no-store" }),
     ]);
     if (lRes.ok) {
       const l = (await lRes.json()) as { items?: AuditEntry[] };
@@ -49,7 +49,7 @@ export default function AdminAuditLogPage() {
 
   async function verifyChain() {
     setVerifyMsg("");
-    const res = await fetch("/api/admin/audit/verify", { cache: "no-store" });
+    const res = await fetch("/admin/api/admin/audit/verify", { cache: "no-store" });
     const b = (await res.json()) as { valid?: boolean; checkedCount?: number };
     setVerifyMsg(
       b.valid
@@ -61,7 +61,7 @@ export default function AdminAuditLogPage() {
   async function saveFlags(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
-    const res = await fetch("/api/admin/system/flags", {
+    const res = await fetch("/admin/api/admin/system/flags", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "silver-jewellery-storefront",
-  "main": ".open-next/worker.js",
+  "main": "./custom-worker.mjs",
   "compatibility_date": "2026-12-19",
   "compatibility_flags": [
     "nodejs_compat",
@@ -11,6 +11,16 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "services": [
+    {
+      "binding": "API_SERVICE",
+      "service": "silver-jewellery-api"
+    },
+    {
+      "binding": "ADMIN_SERVICE",
+      "service": "silver-jewellery-admin"
+    }
+  ],
   "observability": {
     "enabled": true,
     "logs": {
@@ -23,8 +33,9 @@
     }
   },
   "vars": {
-    "API_BASE_URL": "https://silver-jewellery-api.sgms66501.workers.dev",
-    "NEXT_PUBLIC_API_BASE_URL": "https://silver-jewellery-api.sgms66501.workers.dev",
-    "NEXT_PUBLIC_MEDIA_BASE_URL": "https://silver-jewellery-api.sgms66501.workers.dev/v1/media"
+    "ALLOW_SEARCH_INDEXING": "false",
+    "API_BASE_URL": "https://api.internal",
+    "NEXT_PUBLIC_API_BASE_URL": "",
+    "NEXT_PUBLIC_MEDIA_BASE_URL": "/v1/media"
   }
 }

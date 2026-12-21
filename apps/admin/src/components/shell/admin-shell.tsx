@@ -47,9 +47,7 @@ const NAV_GROUPS: Array<{
   },
 ];
 
-const STOREFRONT_URL =
-  process.env.NEXT_PUBLIC_STOREFRONT_URL ||
-  "https://silver-jewellery-storefront.sgms66501.workers.dev";
+const STOREFRONT_URL = process.env.NEXT_PUBLIC_STOREFRONT_URL || "/";
 
 export function AdminShell({
   staffEmail,
@@ -64,7 +62,7 @@ export function AdminShell({
   const router = useRouter();
 
   async function handleLogout() {
-    await fetch("/api/admin/auth/logout", { method: "POST" });
+    await fetch("/admin/api/admin/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
   }

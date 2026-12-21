@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { CategoryListingSection } from "../../../../features/catalogue";
 import { getCategoryPageData } from "../../../../features/catalogue/server";
 
+export const dynamic = "force-dynamic";
+
 interface CategoryPageProps {
   params: Promise<{ slug: string }>;
 }

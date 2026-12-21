@@ -10,9 +10,14 @@ const manrope = Manrope({
   display: "swap",
 });
 
+const allowSearchIndexing = process.env.ALLOW_SEARCH_INDEXING === "true";
+
 export const metadata: Metadata = {
-    title: "Silver Jewellery",
+    title: "Shri Gaajanmaa Silver",
     description: "Fine 925 sterling silver jewellery storefront.",
+    robots: allowSearchIndexing
+      ? { index: true, follow: true }
+      : { index: false, follow: false, nocache: true },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

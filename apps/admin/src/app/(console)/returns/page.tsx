@@ -30,7 +30,7 @@ export default function AdminReturnsPage() {
   async function load() {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/returns", { cache: "no-store" });
+      const res = await fetch("/admin/api/admin/returns", { cache: "no-store" });
       const data = (await res.json()) as { items?: ReturnRow[]; error?: { message?: string } };
       if (!res.ok) {
         setErr(data.error?.message ?? "Unable to load returns.");
@@ -50,7 +50,7 @@ export default function AdminReturnsPage() {
   async function receiveQuarantine(returnId: string) {
     setMsg("");
     setErr("");
-    const res = await fetch(`/api/admin/returns/${encodeURIComponent(returnId)}/receive-quarantine`, {
+    const res = await fetch(`/admin/api/admin/returns/${encodeURIComponent(returnId)}/receive-quarantine`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -70,7 +70,7 @@ export default function AdminReturnsPage() {
   async function submitQc(returnId: string, decision: "APPROVED_RESTOCK" | "REJECTED") {
     setMsg("");
     setErr("");
-    const res = await fetch(`/api/admin/returns/${encodeURIComponent(returnId)}/qc`, {
+    const res = await fetch(`/admin/api/admin/returns/${encodeURIComponent(returnId)}/qc`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ decision, qcNotes: qcNotes.trim() || "Verified silver purity and seal" }),
@@ -87,7 +87,7 @@ export default function AdminReturnsPage() {
   async function issueRefund(returnId: string) {
     setMsg("");
     setErr("");
-    const res = await fetch("/api/admin/refunds", {
+    const res = await fetch("/admin/api/admin/refunds", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ returnId }),
