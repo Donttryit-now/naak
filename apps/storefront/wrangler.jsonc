@@ -2,10 +2,21 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "silver-jewellery-storefront",
   "main": "./custom-worker.mjs",
+  "workers_dev": false,
   "compatibility_date": "2026-12-19",
   "compatibility_flags": [
     "nodejs_compat",
     "global_fetch_strictly_public"
+  ],
+  "routes": [
+    {
+      "pattern": "shrigaajanmaasilver.com/*",
+      "zone_name": "shrigaajanmaasilver.com"
+    },
+    {
+      "pattern": "www.shrigaajanmaasilver.com/*",
+      "zone_name": "shrigaajanmaasilver.com"
+    }
   ],
   "assets": {
     "directory": ".open-next/assets",
