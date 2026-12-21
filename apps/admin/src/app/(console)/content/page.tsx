@@ -23,7 +23,11 @@ const SECTION_DESCRIPTIONS: Record<string, string> = {
   "home-announcement": "Optional top announcement bar text & link.",
   "silver-guide": "Educational silver purity & BIS hallmark guide content.",
   "jewellery-care": "Care instructions shown to customers.",
-  about: "Brand story content for Shri Gaajanmaa Silver.",
+  about: "Brand story, showroom address, proprietor & contact details for Shri Gaajanmaa Silver.",
+  "policy-shipping": "Insured pan-India dispatch, packaging seal & OTP delivery policy (/policies/shipping).",
+  "policy-returns": "Cancellation, 7-day unboxing-video return & Razorpay refund timeline policy (/policies/returns).",
+  "policy-privacy": "DPDP Act 2023 privacy policy & Grievance Officer details (/policies/privacy).",
+  "policy-terms": "Terms of service, live silver rate billing & Visakhapatnam jurisdiction (/policies/terms).",
 };
 
 export default function AdminContentPage() {

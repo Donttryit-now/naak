@@ -47,6 +47,8 @@ export default defineConfig({
             }),
             STOREFRONT_REVALIDATE_SECRET:
               "test-storefront-revalidate-hmac-secret-32bytes!",
+            PAYMENT_GATEWAY: "cashfree",
+            PAYMENT_GATEWAY: "cashfree",
             CASHFREE_APP_ID: "cf_test_app_id",
             CASHFREE_SECRET_KEY: "cf_test_secret_key",
             CASHFREE_WEBHOOK_SECRET: "cf_test_webhook_hmac_secret_32bytes!",

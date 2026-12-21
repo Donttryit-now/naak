@@ -4,7 +4,7 @@ import type {
   StaffRoleDto
 } from "@silver/api-contracts";
 import type { WorkerBindings } from "../../bindings";
-import { CashfreeAdapter } from "../../integrations/payments/cashfree.adapter";
+import { resolvePaymentGatewayForOrderId } from "../../integrations/payments/factory";
 import { appendAuditLog } from "../../lib/audit-chain";
 import { AppError } from "../../lib/errors";
 import { executeIdempotent } from "../../lib/idempotency";
@@ -211,18 +211,26 @@ export async function issueRefundForReturn(args: {
         order.is_inter_state === 1 ? 0 : refundTax - cgstPaise;
 
       const payment = await args.env.DB_CORE.prepare(
-        "SELECT method, gateway_order_id FROM payment_transactions WHERE order_id = ? AND status = 'CAPTURED' LIMIT 1"
+        "SELECT method, gateway_order_id, gateway_payment_id FROM payment_transactions WHERE order_id = ? AND status = 'CAPTURED' LIMIT 1"
       )
         .bind(order.id)
-        .first<{ method: string; gateway_order_id: string | null }>();
+        .first<{
+          method: string;
+          gateway_order_id: string | null;
+          gateway_payment_id: string | null;
+        }>();
 
       const refundId = `ref_${crypto.randomUUID().replaceAll("-", "")}`;
       let gatewayRefundId: string | null = null;
       let refundStatus: "PENDING" | "PROCESSED" = "PROCESSED";
 
       if (order.channel === "ONLINE" && payment?.gateway_order_id) {
-        const gwRes = await new CashfreeAdapter(args.env).createRefund({
+        const gwRes = await resolvePaymentGatewayForOrderId(
+          args.env,
+          payment.gateway_order_id
+        ).createRefund({
           cfOrderId: payment.gateway_order_id,
+          gatewayPaymentId: payment.gateway_payment_id,
           refundId,
           refundAmountPaise: refundAmount,
           refundNote: args.input.reason ?? `Return ${ret.id}`

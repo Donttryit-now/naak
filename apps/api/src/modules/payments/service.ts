@@ -5,6 +5,7 @@ import {
   CashfreeAdapter,
   WebhookVerificationError
 } from "../../integrations/payments/cashfree.adapter";
+import { RazorpayAdapter } from "../../integrations/payments/razorpay.adapter";
 import { appendAuditLog, sha256Hex } from "../../lib/audit-chain";
 import { AppError } from "../../lib/errors";
 import { writeSecurityEvent } from "../../lib/security-events";
@@ -188,6 +189,173 @@ export async function handleCashfreeWebhook(args: {
   };
 }
 
+export async function handleRazorpayWebhook(args: {
+  readonly env: WorkerBindings;
+  readonly db: CoreDb;
+  readonly rawBody: string;
+  readonly eventIdHeader: string | undefined;
+  readonly signatureHeader: string | undefined;
+  readonly requestId: string;
+  readonly rawIp: string | null;
+  readonly execCtx?: Pick<ExecutionContext, "waitUntil">;
+  readonly nowMs?: number;
+}): Promise<CashfreeWebhookAckResponse> {
+  const nowMs = args.nowMs ?? Date.now();
+  const adapter = new RazorpayAdapter(args.env);
+
+  let verified;
+  try {
+    verified = await adapter.verifyWebhook({
+      rawBody: args.rawBody,
+      timestampHeader: args.eventIdHeader,
+      signatureHeader: args.signatureHeader,
+      nowMs
+    });
+  } catch (err) {
+    if (err instanceof WebhookVerificationError) {
+      await writeSecurityEvent(args.env.DB_OPS_AUDIT, {
+        eventKind: "WEBHOOK_HMAC_INVALID",
+        severity: "HIGH",
+        rawIp: args.rawIp,
+        route: "/v1/payments/webhooks/razorpay",
+        requestId: args.requestId,
+        nowMs,
+        details: { reason: err.reason }
+      });
+      throw new AppError(
+        err.statusCode,
+        err.statusCode === 400 ? "VALIDATION_ERROR" : "UNAUTHORIZED",
+        err.message
+      );
+    }
+    throw err;
+  }
+
+  const payloadSha256 = await sha256Hex(args.rawBody);
+
+  const insertRes = await args.env.DB_OPS_AUDIT.prepare(
+    `INSERT INTO payment_webhook_events (
+      cf_event_id, event_type, cf_order_id, signature_verified,
+      payload_sha256, processed_status, received_at_ms
+    ) VALUES (?, ?, ?, 1, ?, 'PROCESSED', ?)
+    ON CONFLICT(cf_event_id) DO NOTHING`
+  )
+    .bind(
+      verified.cfEventId,
+      verified.eventType,
+      verified.cfOrderId,
+      payloadSha256,
+      nowMs
+    )
+    .run();
+
+  const session = verified.cfOrderId
+    ? await findCheckoutSessionByCfOrderId(args.db, verified.cfOrderId)
+    : undefined;
+
+  if (insertRes.meta.changes === 0) {
+    const lateQueued =
+      session?.status === "CANCELLED" &&
+      session.cfPaymentSessionId?.startsWith("ref_late_") === true;
+    return {
+      received: true,
+      duplicate: true,
+      orderId: session?.confirmedOrderId ?? null,
+      lateCaptureRefundQueued: lateQueued,
+      refundId: lateQueued ? session?.cfPaymentSessionId ?? null : null
+    };
+  }
+
+  if (verified.eventType === "REFUND_STATUS_WEBHOOK") {
+    const refundOrderId = await handleRefundStatusWebhook({
+      env: args.env,
+      cfEventId: verified.cfEventId,
+      refundId: verified.refundId,
+      cfRefundId: verified.cfRefundId,
+      cfOrderId: verified.cfOrderId,
+      refundStatus: verified.refundStatus,
+      requestId: args.requestId,
+      actorId: "razorpay_webhook",
+      nowMs
+    });
+    return {
+      received: true,
+      duplicate: false,
+      orderId: refundOrderId ?? session?.confirmedOrderId ?? null,
+      lateCaptureRefundQueued: false,
+      refundId: verified.refundId ?? verified.cfRefundId ?? null
+    };
+  }
+
+  if (!session) {
+    return {
+      received: true,
+      duplicate: false,
+      orderId: null,
+      lateCaptureRefundQueued: false,
+      refundId: null
+    };
+  }
+
+  if (verified.eventType === "PAYMENT_SUCCESS_WEBHOOK") {
+    try {
+      const outcome = await finalizeCheckoutOrder({
+        env: args.env,
+        db: args.db,
+        session,
+        isCod: false,
+        capturedAmountPaise:
+          verified.paymentAmountPaise ?? session.quotedGrandTotalPaise,
+        cfPaymentId: verified.cfPaymentId,
+        requestId: args.requestId,
+        execCtx: args.execCtx,
+        nowMs
+      });
+
+      if (outcome.outcome === "LATE_CAPTURE_REFUND_QUEUED") {
+        return {
+          received: true,
+          duplicate: false,
+          orderId: null,
+          lateCaptureRefundQueued: true,
+          refundId: outcome.refundId
+        };
+      }
+
+      return {
+        received: true,
+        duplicate: false,
+        orderId: outcome.orderId,
+        lateCaptureRefundQueued: false,
+        refundId: null
+      };
+    } catch (err) {
+      await args.env.DB_OPS_AUDIT.prepare(
+        "UPDATE payment_webhook_events SET processed_status = 'FAILED' WHERE cf_event_id = ?"
+      )
+        .bind(verified.cfEventId)
+        .run();
+      throw err;
+    }
+  }
+
+  if (verified.eventType === "PAYMENT_FAILED_WEBHOOK") {
+    await markCheckoutSessionFailed({
+      env: args.env,
+      cfOrderId: verified.cfOrderId,
+      nowMs
+    });
+  }
+
+  return {
+    received: true,
+    duplicate: false,
+    orderId: session.confirmedOrderId ?? null,
+    lateCaptureRefundQueued: false,
+    refundId: null
+  };
+}
+
 async function handleRefundStatusWebhook(args: {
   readonly env: WorkerBindings;
   readonly cfEventId: string;
@@ -196,6 +364,7 @@ async function handleRefundStatusWebhook(args: {
   readonly cfOrderId: string;
   readonly refundStatus: string | null;
   readonly requestId: string;
+  readonly actorId?: string;
   readonly nowMs: number;
 }): Promise<string | null> {
   const row = args.refundId
@@ -273,7 +442,7 @@ async function handleRefundStatusWebhook(args: {
 
   await appendAuditLog(args.env.DB_OPS_AUDIT, {
     actorType: "SYSTEM",
-    actorId: "cashfree_webhook",
+    actorId: args.actorId ?? "cashfree_webhook",
     action: "refund.webhook_status",
     entityType: "refund",
     entityId: row.id,

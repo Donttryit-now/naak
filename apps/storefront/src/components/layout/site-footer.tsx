@@ -27,9 +27,10 @@ export function SiteFooter() {
       <div className={styles.inner}>
         <div className={styles.topGrid}>
           <div className={styles.brandCol}>
-            <p className={styles.brandName}>SILVER JEWELLERY</p>
+            <p className={styles.brandName}>SHRI GAAJANMAA SILVER</p>
             <p className={styles.brandNote}>
-              Hallmarked 925 sterling silver, crafted for everyday elegance.
+              Exclusive Silver Showroom · # 10-168, Gopalapatnam, Visakhapatnam
+              - 530027 · +91 93814 27180 · care@shrigaajanmaasilver.com
             </p>
           </div>
 
@@ -75,7 +76,8 @@ export function SiteFooter() {
 
         <div className={styles.bottomBar}>
           <p className={styles.legalText}>
-            © {new Date().getFullYear()} Silver Jewellery. All rights reserved.
+            © {new Date().getFullYear()} Shri Gaajanmaa Silver. All rights
+            reserved.
           </p>
           <p className={styles.purityText}>925 Sterling Silver · Hallmarked</p>
         </div>

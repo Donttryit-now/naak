@@ -144,6 +144,9 @@ export type CheckoutSessionResponse = z.infer<
 export const InitiateCheckoutPaymentResponseSchema = z.strictObject({
   sessionId: z.string(),
   status: z.enum(["AWAITING_PAYMENT", "PAID"]),
+  gatewayProvider: z.enum(["RAZORPAY", "CASHFREE"]).optional(),
+  razorpayKeyId: z.string().nullable().optional(),
+  razorpayOrderId: z.string().nullable().optional(),
   cfOrderId: z.string().nullable(),
   paymentSessionId: z.string().nullable(),
   orderId: z.string().nullable(),
@@ -156,6 +159,16 @@ export const InitiateCheckoutPaymentResponseSchema = z.strictObject({
 
 export type InitiateCheckoutPaymentResponse = z.infer<
   typeof InitiateCheckoutPaymentResponseSchema
+>;
+
+export const VerifyRazorpayPaymentRequestSchema = z.strictObject({
+  razorpayOrderId: z.string().min(4).max(80),
+  razorpayPaymentId: z.string().min(4).max(80),
+  razorpaySignature: z.string().regex(/^[0-9a-fA-F]{64}$/)
+});
+
+export type VerifyRazorpayPaymentRequest = z.infer<
+  typeof VerifyRazorpayPaymentRequestSchema
 >;
 
 export const CheckoutSessionStatusResponseSchema = z.strictObject({
@@ -192,3 +205,7 @@ export const CashfreeWebhookAckResponseSchema = z.strictObject({
 export type CashfreeWebhookAckResponse = z.infer<
   typeof CashfreeWebhookAckResponseSchema
 >;
+
+export const RazorpayWebhookAckResponseSchema = CashfreeWebhookAckResponseSchema;
+
+export type RazorpayWebhookAckResponse = CashfreeWebhookAckResponse;

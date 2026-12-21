@@ -894,6 +894,14 @@ export async function createPosBill(args: {
         promotionInput?.code ?? null
       );
 
+      const complianceRow = await args.env.DB_CORE.prepare(
+        "SELECT seller_legal_name FROM compliance_config WHERE id = 'india_default' LIMIT 1"
+      )
+        .first<{ seller_legal_name: string | null }>()
+        .catch(() => null);
+      const sellerLegalName =
+        complianceRow?.seller_legal_name?.trim() || "Shri Gaajanmaa Silver";
+
       const packet: CanonicalInvoicePacket = {
         schemaVersion: 1,
         documentType: "TAX_INVOICE",
@@ -902,7 +910,7 @@ export async function createPosBill(args: {
         issuedAtMs: nowMs,
         originalInvoiceNumber: null,
         seller: {
-          legalName: "Chandi Heritage Silver Pvt Ltd",
+          legalName: sellerLegalName,
           gstin: store.gstin,
           stateCode: store.stateCode
         },

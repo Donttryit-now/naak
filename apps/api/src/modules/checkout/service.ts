@@ -16,7 +16,11 @@ import { createCoreDb, type CoreDb } from "../../db/core-client";
 import {
   RESERVATION_TTL_MS
 } from "../../durable-objects/inventory-gate.do";
-import { CashfreeAdapter } from "../../integrations/payments/cashfree.adapter";
+import {
+  resolvePaymentGateway,
+  resolvePaymentGatewayForOrderId
+} from "../../integrations/payments/factory";
+import { RazorpayAdapter } from "../../integrations/payments/razorpay.adapter";
 import { appendAuditLog } from "../../lib/audit-chain";
 import { encryptPii, loadKeyring, type ParsedKeyring } from "../../lib/crypto-keyring";
 import { AppError } from "../../lib/errors";
@@ -1091,15 +1095,22 @@ export async function initiateCheckoutPayment(args: {
         };
       }
 
-      // Online Cashfree PG flow: Cashfree order expiry = now + 18m (< 20m reservation)
-      const cfOrderId = `cf_${session.id.replace(/^chk_/, "")}`;
+      // Online Payment Gateway flow (Razorpay primary; Cashfree fallback for legacy fixtures)
+      const gw = resolvePaymentGateway(args.env);
+      const clientOrderRef =
+        gw.provider === "RAZORPAY"
+          ? `rzp_${session.id.replace(/^chk_/, "")}`
+          : `cf_${session.id.replace(/^chk_/, "")}`;
       const paymentExpiresAtMs = nowMs + CASHFREE_PAYMENT_EXPIRY_MS;
-      const adapter = new CashfreeAdapter(args.env);
 
-      let cfOrder: { cfOrderId: string; paymentSessionId: string };
+      let gwOrder: {
+        cfOrderId: string;
+        paymentSessionId: string;
+        razorpayKeyId?: string | null;
+      };
       try {
-        const res = await adapter.createOrder({
-          cfOrderId,
+        const res = await gw.adapter.createOrder({
+          cfOrderId: clientOrderRef,
           amountPaise: freshQuote.grandTotal.amountMinor,
           customerId: customerRow.id,
           customerPhone: customerDecrypted.profile.phone,
@@ -1107,9 +1118,9 @@ export async function initiateCheckoutPayment(args: {
           customerEmail: customerDecrypted.profile.email,
           expiresAtMs: paymentExpiresAtMs,
           returnUrl: `${args.originUrl}/checkout/confirmation?sessionId=${encodeURIComponent(session.id)}`,
-          notifyUrl: `${args.originUrl}/v1/payments/webhooks/cashfree`
+          notifyUrl: `${args.originUrl}/v1/payments/webhooks/${gw.provider === "RAZORPAY" ? "razorpay" : "cashfree"}`
         });
-        cfOrder = res;
+        gwOrder = res;
       } catch {
         await releaseVariantsBestEffort(
           args.env,
@@ -1139,8 +1150,8 @@ export async function initiateCheckoutPayment(args: {
         .bind(
           reservationId,
           reservationExpiresAtMs,
-          cfOrder.cfOrderId,
-          cfOrder.paymentSessionId,
+          gwOrder.cfOrderId,
+          gwOrder.paymentSessionId,
           paymentExpiresAtMs,
           freshQuote.grandTotal.amountMinor,
           JSON.stringify(nextEnvelope),
@@ -1154,8 +1165,15 @@ export async function initiateCheckoutPayment(args: {
         body: {
           sessionId: session.id,
           status: "AWAITING_PAYMENT",
-          cfOrderId: cfOrder.cfOrderId,
-          paymentSessionId: cfOrder.paymentSessionId,
+          gatewayProvider: gw.provider,
+          razorpayKeyId:
+            gw.provider === "RAZORPAY"
+              ? (gwOrder.razorpayKeyId ?? gw.razorpayKeyId)
+              : null,
+          razorpayOrderId:
+            gw.provider === "RAZORPAY" ? gwOrder.cfOrderId : null,
+          cfOrderId: gwOrder.cfOrderId,
+          paymentSessionId: gwOrder.paymentSessionId,
           orderId: null,
           orderNumber: null,
           gstInvoiceNumber: null,
@@ -1356,6 +1374,14 @@ export async function finalizeCheckoutOrder(args: {
       : Promise.resolve(null)
   ]);
 
+  const complianceRow = await args.env.DB_CORE.prepare(
+    "SELECT seller_legal_name FROM compliance_config WHERE id = 'india_default' LIMIT 1"
+  )
+    .first<{ seller_legal_name: string | null }>()
+    .catch(() => null);
+  const sellerLegalName =
+    complianceRow?.seller_legal_name?.trim() || "Shri Gaajanmaa Silver";
+
   const quote = envelope.quote;
   const packet: CanonicalInvoicePacket = {
     schemaVersion: 1,
@@ -1365,7 +1391,7 @@ export async function finalizeCheckoutOrder(args: {
     issuedAtMs: nowMs,
     originalInvoiceNumber: null,
     seller: {
-      legalName: "Chandi Heritage Silver Pvt Ltd",
+      legalName: sellerLegalName,
       gstin: warehouse.gstin,
       stateCode: warehouse.stateCode
     },
@@ -1709,9 +1735,10 @@ async function handleLateCaptureConflict(args: {
   const cfOrderId =
     args.session.cfOrderId ?? `cf_${args.session.id.replace(/^chk_/, "")}`;
 
-  const adapter = new CashfreeAdapter(args.env);
+  const adapter = resolvePaymentGatewayForOrderId(args.env, cfOrderId);
   await adapter.createRefund({
     cfOrderId,
+    gatewayPaymentId: args.cfPaymentId,
     refundId,
     refundAmountPaise:
       args.capturedAmountPaise > 0
@@ -1799,7 +1826,7 @@ export async function getCheckoutSessionStatusWithS2SFallback(args: {
   }
 
   if (session.status === "AWAITING_PAYMENT" && session.cfOrderId) {
-    const adapter = new CashfreeAdapter(args.env);
+    const adapter = resolvePaymentGatewayForOrderId(args.env, session.cfOrderId);
     try {
       const gwStatus = await adapter.getOrderStatus(session.cfOrderId);
       if (gwStatus.orderStatus === "PAID") {
@@ -1896,7 +1923,6 @@ export async function reconcileStaleAwaitingCheckoutSessions(
 ): Promise<{ checked: number; confirmed: number; expired: number }> {
   const db = createCoreDb(env);
   const sessions = await listAwaitingCheckoutSessionsBatch(db, limit);
-  const adapter = new CashfreeAdapter(env);
 
   let confirmed = 0;
   let expired = 0;
@@ -1913,6 +1939,7 @@ export async function reconcileStaleAwaitingCheckoutSessions(
     }
 
     try {
+      const adapter = resolvePaymentGatewayForOrderId(env, session.cfOrderId);
       const gw = await adapter.getOrderStatus(session.cfOrderId);
       if (gw.orderStatus === "PAID") {
         const res = await finalizeCheckoutOrder({
@@ -1987,4 +2014,97 @@ export async function markCheckoutSessionFailed(args: {
   )
     .bind(args.nowMs, row.id)
     .run();
+}
+
+/**
+ * Verifies a Razorpay Checkout modal signature server-side via WebCrypto HMAC-SHA256
+ * (`razorpay_order_id|razorpay_payment_id`) and atomically finalises the order.
+ */
+export async function verifyRazorpayCheckoutPayment(args: {
+  readonly env: WorkerBindings;
+  readonly db: CoreDb;
+  readonly customerId: string;
+  readonly sessionId: string;
+  readonly razorpayOrderId: string;
+  readonly razorpayPaymentId: string;
+  readonly razorpaySignature: string;
+  readonly requestId: string;
+  readonly execCtx?: Pick<ExecutionContext, "waitUntil">;
+  readonly nowMs?: number;
+}): Promise<CheckoutSessionStatusResponse> {
+  const nowMs = args.nowMs ?? Date.now();
+  const session = await findCheckoutSessionByIdForCustomer(
+    args.db,
+    args.sessionId,
+    args.customerId
+  );
+  if (!session) {
+    throw new AppError(404, "NOT_FOUND", "Checkout session not found");
+  }
+
+  if (session.status === "PAID" && session.confirmedOrderId) {
+    return getCheckoutSessionStatusWithS2SFallback({
+      env: args.env,
+      db: args.db,
+      customerId: args.customerId,
+      sessionId: args.sessionId,
+      requestId: args.requestId,
+      execCtx: args.execCtx,
+      nowMs
+    });
+  }
+
+  if (!session.cfOrderId || session.cfOrderId !== args.razorpayOrderId) {
+    throw new AppError(
+      422,
+      "UNPROCESSABLE_ENTITY",
+      "Razorpay order ID does not match this checkout session"
+    );
+  }
+
+  const adapter = new RazorpayAdapter(args.env);
+  const valid = await adapter.verifyClientSignature({
+    razorpayOrderId: args.razorpayOrderId,
+    razorpayPaymentId: args.razorpayPaymentId,
+    razorpaySignature: args.razorpaySignature
+  });
+
+  if (!valid) {
+    await writeSecurityEvent(args.env.DB_OPS_AUDIT, {
+      eventKind: "WEBHOOK_HMAC_INVALID",
+      severity: "HIGH",
+      actorId: args.customerId,
+      route: "/v1/checkout/sessions/:sessionId/verify-razorpay",
+      requestId: args.requestId,
+      nowMs,
+      details: {
+        reason: "RAZORPAY_CLIENT_SIGNATURE_INVALID",
+        sessionId: session.id,
+        razorpayOrderId: args.razorpayOrderId
+      }
+    });
+    throw new AppError(401, "UNAUTHORIZED", "Invalid Razorpay payment signature");
+  }
+
+  await finalizeCheckoutOrder({
+    env: args.env,
+    db: args.db,
+    session,
+    isCod: false,
+    capturedAmountPaise: session.quotedGrandTotalPaise,
+    cfPaymentId: args.razorpayPaymentId,
+    requestId: args.requestId,
+    execCtx: args.execCtx,
+    nowMs
+  });
+
+  return getCheckoutSessionStatusWithS2SFallback({
+    env: args.env,
+    db: args.db,
+    customerId: args.customerId,
+    sessionId: args.sessionId,
+    requestId: args.requestId,
+    execCtx: args.execCtx,
+    nowMs
+  });
 }

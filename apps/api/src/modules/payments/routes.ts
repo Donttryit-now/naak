@@ -1,12 +1,13 @@
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 import {
   CashfreeWebhookAckResponseSchema,
+  RazorpayWebhookAckResponseSchema,
   WireApiErrorSchema
 } from "@silver/api-contracts";
 import type { AppEnv } from "../../bindings";
 import { createRequestCoreDb } from "../../db/core-client";
 import { validateResponseContract } from "../../middleware/response-contract";
-import { handleCashfreeWebhook } from "./service";
+import { handleCashfreeWebhook, handleRazorpayWebhook } from "./service";
 
 const errorContent = { "application/json": { schema: WireApiErrorSchema } };
 
@@ -44,7 +45,54 @@ export const cashfreeWebhookRoute = createRoute({
   }
 });
 
+export const razorpayWebhookRoute = createRoute({
+  method: "post",
+  path: "/v1/payments/webhooks/razorpay",
+  tags: ["Payments"],
+  summary:
+    "Verified Razorpay webhook (raw-body WebCrypto HMAC-SHA256, deduplicated & late-capture safe)",
+  responses: {
+    200: {
+      description: "Webhook processed or safely deduplicated",
+      content: {
+        "application/json": { schema: RazorpayWebhookAckResponseSchema }
+      }
+    },
+    400: {
+      description: "Malformed JSON or missing order/refund entity",
+      content: errorContent
+    },
+    401: {
+      description: "Invalid Razorpay HMAC webhook signature",
+      content: errorContent
+    },
+    503: {
+      description: "Razorpay webhook secret not configured",
+      content: errorContent
+    }
+  }
+});
+
 export function registerPaymentRoutes(app: OpenAPIHono<AppEnv>): void {
+  app.openapi(razorpayWebhookRoute, async (c) => {
+    const rawBody = await c.req.text();
+    const db = createRequestCoreDb(c);
+    const ack = await handleRazorpayWebhook({
+      env: c.env,
+      db,
+      rawBody,
+      eventIdHeader: c.req.header("x-razorpay-event-id"),
+      signatureHeader: c.req.header("x-razorpay-signature"),
+      requestId: c.get("requestId"),
+      rawIp: c.req.header("cf-connecting-ip") ?? null,
+      execCtx: tryExecCtx(c)
+    });
+    return c.json(
+      validateResponseContract(c, RazorpayWebhookAckResponseSchema, ack),
+      200
+    );
+  });
+
   app.openapi(cashfreeWebhookRoute, async (c) => {
     // CRITICAL: Always read raw text BEFORE any JSON parse so HMAC verifies exact signed bytes!
     const rawBody = await c.req.text();

@@ -31,3 +31,20 @@ export interface FeatureBannerViewModel {
   imageSrc: string;
   imageAlt: string;
 }
+
+export interface ContentArticleSubsectionViewModel {
+  heading: string;
+  paragraphs: string[];
+  bullets?: string[];
+}
+
+export interface ContentArticleSectionViewModel {
+  slug: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  lastUpdated: string;
+  paragraphs: string[];
+  sections: ContentArticleSubsectionViewModel[];
+  showContactCard?: boolean;
+}

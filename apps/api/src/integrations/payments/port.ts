@@ -53,6 +53,8 @@ export interface CreateGatewayOrderResult {
   readonly cfOrderId: string;
   readonly paymentSessionId: string;
   readonly orderStatus: string;
+  readonly provider?: "RAZORPAY" | "CASHFREE";
+  readonly razorpayKeyId?: string | null;
 }
 
 export interface GatewayOrderStatusResult {
@@ -64,6 +66,7 @@ export interface GatewayOrderStatusResult {
 
 export interface CreateGatewayRefundInput {
   readonly cfOrderId: string;
+  readonly gatewayPaymentId?: string | null;
   readonly refundId: string;
   readonly refundAmountPaise: number;
   readonly refundNote: string;

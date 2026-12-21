@@ -4,6 +4,7 @@ import {
   getCheckoutSessionStatus,
   initiateCheckoutPayment,
   updateCheckoutSession,
+  verifyRazorpayCheckoutPayment,
 } from "@silver/api-client";
 import type {
   CheckoutSessionResponse,
@@ -11,6 +12,7 @@ import type {
   CreateCheckoutSessionRequest,
   InitiateCheckoutPaymentResponse,
   UpdateCheckoutSessionRequest,
+  VerifyRazorpayPaymentRequest,
 } from "@silver/api-contracts";
 import { createPublicApiConfig } from "../../../config/api";
 import { verifySession } from "../../auth/session";
@@ -85,6 +87,22 @@ export async function fetchAuthenticatedCheckoutStatus(
   const res = await getCheckoutSessionStatus(
     createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" }),
     sessionId
+  );
+  return res.data;
+}
+
+export async function verifyAuthenticatedRazorpayPayment(
+  sessionId: string,
+  body: VerifyRazorpayPaymentRequest
+): Promise<CheckoutSessionStatusResponse> {
+  const session = await verifySession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const res = await verifyRazorpayCheckoutPayment(
+    createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" }),
+    sessionId,
+    body
   );
   return res.data;
 }

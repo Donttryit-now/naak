@@ -4,6 +4,7 @@ import type {
   CreateCheckoutSessionRequest,
   InitiateCheckoutPaymentResponse,
   UpdateCheckoutSessionRequest,
+  VerifyRazorpayPaymentRequest,
 } from "@silver/api-contracts";
 import { apiRequest, type ApiClientConfig, type ApiResponse } from "../core/client";
 
@@ -63,5 +64,20 @@ export function getCheckoutSessionStatus(
   return apiRequest<CheckoutSessionStatusResponse>(
     `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/status`,
     config
+  );
+}
+
+export function verifyRazorpayCheckoutPayment(
+  config: ApiClientConfig,
+  sessionId: string,
+  body: VerifyRazorpayPaymentRequest
+): Promise<ApiResponse<CheckoutSessionStatusResponse>> {
+  return apiRequest<CheckoutSessionStatusResponse>(
+    `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/verify-razorpay`,
+    config,
+    {
+      method: "POST",
+      body,
+    }
   );
 }

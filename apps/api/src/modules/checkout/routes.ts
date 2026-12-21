@@ -5,7 +5,8 @@ import {
   CreateCheckoutSessionRequestSchema,
   InitiateCheckoutPaymentResponseSchema,
   REQUEST_HEADERS,
-  UpdateCheckoutSessionRequestSchema
+  UpdateCheckoutSessionRequestSchema,
+  VerifyRazorpayPaymentRequestSchema
 } from "@silver/api-contracts";
 import type { AppEnv } from "../../bindings";
 import { createRequestCoreDb } from "../../db/core-client";
@@ -28,6 +29,7 @@ import {
   getCheckoutSessionScoped,
   getCheckoutSessionStatusWithS2SFallback,
   initiateCheckoutPayment,
+  verifyRazorpayCheckoutPayment,
   updateCheckoutSession
 } from "./service";
 
@@ -120,6 +122,25 @@ export const getCheckoutSessionStatusRoute = createRoute({
     200: jsonRes(CheckoutSessionStatusResponseSchema),
     401: errRes(),
     404: errRes()
+  }
+});
+
+export const verifyRazorpayCheckoutRoute = createRoute({
+  method: "post",
+  path: "/v1/checkout/sessions/{sessionId}/verify-razorpay",
+  tags: ["Checkout"],
+  summary: "Verify Razorpay Checkout payment signature and finalise order",
+  request: {
+    params: z.strictObject({ sessionId: z.string().min(1).max(96) }),
+    body: jsonBody(VerifyRazorpayPaymentRequestSchema)
+  },
+  responses: {
+    200: jsonRes(CheckoutSessionStatusResponseSchema),
+    400: errRes(),
+    401: errRes(),
+    404: errRes(),
+    422: errRes(),
+    503: errRes()
   }
 });
 
@@ -243,6 +264,31 @@ export function registerCheckoutRoutes(app: OpenAPIHono<AppEnv>): void {
       db,
       customerId: auth.customerId,
       sessionId,
+      requestId: c.get("requestId"),
+      execCtx: tryExecCtx(c)
+    });
+    return c.json(
+      validateResponseContract(c, CheckoutSessionStatusResponseSchema, status),
+      200
+    );
+  });
+
+  app.openapi(verifyRazorpayCheckoutRoute, async (c) => {
+    const auth = c.get("authCustomer");
+    if (!auth) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required");
+    }
+    const { sessionId } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const db = createRequestCoreDb(c);
+    const status = await verifyRazorpayCheckoutPayment({
+      env: c.env,
+      db,
+      customerId: auth.customerId,
+      sessionId,
+      razorpayOrderId: body.razorpayOrderId,
+      razorpayPaymentId: body.razorpayPaymentId,
+      razorpaySignature: body.razorpaySignature,
       requestId: c.get("requestId"),
       execCtx: tryExecCtx(c)
     });

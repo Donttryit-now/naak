@@ -24,6 +24,10 @@ export interface WorkerBindings
   R2_SECRET_ACCESS_KEY?: string;
   R2_MEDIA_BUCKET_NAME?: string;
   MAX_COD_ORDER_PAISE?: string;
+  PAYMENT_GATEWAY?: "razorpay" | "cashfree";
+  RAZORPAY_KEY_ID?: string;
+  RAZORPAY_KEY_SECRET?: string;
+  RAZORPAY_WEBHOOK_SECRET?: string;
   CASHFREE_APP_ID?: string;
   CASHFREE_SECRET_KEY?: string;
   CASHFREE_WEBHOOK_SECRET?: string;

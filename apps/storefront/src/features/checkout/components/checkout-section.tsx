@@ -22,58 +22,82 @@ function formatInrPaise(amountMinor: number): string {
     .replace(/\.00$/, "");
 }
 
-type CashfreeInstance = {
-  checkout: (options: {
-    paymentSessionId: string;
-    redirectTarget?: "_self" | "_blank" | "_modal";
-  }) => Promise<{ error?: { message?: string } } | void>;
+type RazorpaySuccessResponse = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
 };
 
-type CashfreeGlobal = (options: { mode: "sandbox" | "production" }) => CashfreeInstance;
+type RazorpayFailureResponse = {
+  error?: { description?: string; reason?: string };
+};
+
+type RazorpayInstance = {
+  open: () => void;
+  on: (
+    event: "payment.failed",
+    handler: (resp: RazorpayFailureResponse) => void
+  ) => void;
+};
+
+type RazorpayOptions = {
+  key: string;
+  amount: number;
+  currency: "INR";
+  name: string;
+  description: string;
+  order_id: string;
+  prefill?: { name?: string; contact?: string };
+  theme?: { color?: string };
+  handler: (response: RazorpaySuccessResponse) => void;
+  modal?: { ondismiss?: () => void };
+};
+
+type RazorpayConstructor = new (options: RazorpayOptions) => RazorpayInstance;
 
 declare global {
   interface Window {
-    Cashfree?: CashfreeGlobal;
+    Razorpay?: RazorpayConstructor;
   }
 }
 
-let cashfreeSdkPromise: Promise<CashfreeGlobal> | null = null;
+let razorpaySdkPromise: Promise<RazorpayConstructor> | null = null;
 
-function loadCashfreeSdk(): Promise<CashfreeGlobal> {
-  if (typeof window !== "undefined" && window.Cashfree) {
-    return Promise.resolve(window.Cashfree);
+function loadRazorpaySdk(): Promise<RazorpayConstructor> {
+  if (typeof window !== "undefined" && window.Razorpay) {
+    return Promise.resolve(window.Razorpay);
   }
-  if (cashfreeSdkPromise) {
-    return cashfreeSdkPromise;
+  if (razorpaySdkPromise) {
+    return razorpaySdkPromise;
   }
-  cashfreeSdkPromise = new Promise<CashfreeGlobal>((resolve, reject) => {
+  razorpaySdkPromise = new Promise<RazorpayConstructor>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://sdk.cashfree.com/js/v3/cashfree.js"]'
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
     );
     if (existing) {
       existing.addEventListener("load", () => {
-        if (window.Cashfree) resolve(window.Cashfree);
-        else reject(new Error("Cashfree SDK failed to initialise."));
+        if (window.Razorpay) resolve(window.Razorpay);
+        else reject(new Error("Razorpay SDK failed to initialise."));
       });
       existing.addEventListener("error", () =>
-        reject(new Error("Unable to load Cashfree payment SDK."))
+        reject(new Error("Unable to load Razorpay payment SDK."))
       );
       return;
     }
     const script = document.createElement("script");
-    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
     script.onload = () => {
-      if (window.Cashfree) resolve(window.Cashfree);
-      else reject(new Error("Cashfree SDK failed to initialise."));
+      if (window.Razorpay) resolve(window.Razorpay);
+      else reject(new Error("Razorpay SDK failed to initialise."));
     };
     script.onerror = () => {
-      cashfreeSdkPromise = null;
-      reject(new Error("Unable to load Cashfree payment SDK."));
+      razorpaySdkPromise = null;
+      reject(new Error("Unable to load Razorpay payment SDK."));
     };
     document.head.appendChild(script);
   });
-  return cashfreeSdkPromise;
+  return razorpaySdkPromise;
 }
 
 export function CheckoutSection() {
@@ -244,7 +268,11 @@ export function CheckoutSection() {
       const data = (await res.json()) as {
         sessionId?: string;
         status?: string;
+        gatewayProvider?: "RAZORPAY" | "CASHFREE";
+        razorpayKeyId?: string | null;
+        razorpayOrderId?: string | null;
         paymentSessionId?: string | null;
+        amount?: { amountMinor?: number; currency?: string };
         orderId?: string | null;
         error?: { message?: string };
       };
@@ -253,27 +281,87 @@ export function CheckoutSection() {
         return;
       }
 
-      if (data.status === "AWAITING_PAYMENT" && data.paymentSessionId) {
+      if (
+        data.status === "AWAITING_PAYMENT" &&
+        data.razorpayOrderId &&
+        data.razorpayKeyId
+      ) {
         try {
-          const CashfreeFactory = await loadCashfreeSdk();
-          const mode =
-            process.env.NEXT_PUBLIC_CASHFREE_ENV === "production"
-              ? "production"
-              : "sandbox";
-          const cashfree = CashfreeFactory({ mode });
-          const result = await cashfree.checkout({
-            paymentSessionId: data.paymentSessionId,
-            redirectTarget: "_self",
+          const Razorpay = await loadRazorpaySdk();
+          const currentSessionId = session.id;
+          const rzp = new Razorpay({
+            key: data.razorpayKeyId,
+            amount: data.amount?.amountMinor ?? session.breakdown.grandTotal.amountMinor,
+            currency: "INR",
+            name: "Shri Gaajanmaa Silver",
+            description: "Hallmarked Silver Jewellery & Silverware",
+            order_id: data.razorpayOrderId,
+            prefill: {
+              name: recipientName || undefined,
+              contact: recipientPhone || undefined,
+            },
+            theme: { color: "#0b0c10" },
+            handler: (response) => {
+              void (async () => {
+                setSubmitting(true);
+                setErrorMsg("");
+                try {
+                  const verifyRes = await fetch(
+                    `/api/storefront/checkout/sessions/${encodeURIComponent(currentSessionId)}/verify-razorpay`,
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        razorpayOrderId: response.razorpay_order_id,
+                        razorpayPaymentId: response.razorpay_payment_id,
+                        razorpaySignature: response.razorpay_signature,
+                      }),
+                    }
+                  );
+                  const verifyData = (await verifyRes.json()) as {
+                    error?: { message?: string };
+                  };
+                  if (!verifyRes.ok) {
+                    setErrorMsg(
+                      verifyData.error?.message ??
+                        "Payment captured but verification is pending. Please check your orders."
+                    );
+                    return;
+                  }
+                  window.dispatchEvent(new Event("sj:cart-updated"));
+                  router.push(
+                    `/checkout/confirmation?sessionId=${encodeURIComponent(currentSessionId)}`
+                  );
+                } catch {
+                  setErrorMsg(
+                    "Network error while verifying payment. Please refresh your order confirmation page."
+                  );
+                } finally {
+                  setSubmitting(false);
+                }
+              })();
+            },
+            modal: {
+              ondismiss: () => {
+                setErrorMsg(
+                  "Payment cancelled before completion. Your items are still in checkout."
+                );
+              },
+            },
           });
-          if (result && result.error?.message) {
-            setErrorMsg(result.error.message);
-          }
+          rzp.on("payment.failed", (failure) => {
+            setErrorMsg(
+              failure.error?.description ??
+                "Payment failed at your bank or UPI app. Please try again."
+            );
+          });
+          rzp.open();
           return;
         } catch (err) {
           setErrorMsg(
             err instanceof Error
               ? err.message
-              : "Unable to open payment gateway. Please try again."
+              : "Unable to open Razorpay checkout. Please try again."
           );
           return;
         }
