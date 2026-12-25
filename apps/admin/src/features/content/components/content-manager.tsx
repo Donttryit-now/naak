@@ -12,6 +12,16 @@ import {
   getShelfFieldKeys,
   parseHomeLayoutSections,
 } from "../shelf-helpers";
+import {
+  buildStaticPageList,
+  getBuiltInStaticPage,
+  getStaticPageRoutePath,
+  normalizeStaticPagePayload,
+} from "../static-pages-helpers";
+import type {
+  StaticPageEntry,
+  StaticPageSubsectionDraft,
+} from "../static-pages-helpers";
 import type {
   CmsBlock,
   CmsSectionType,
@@ -33,12 +43,10 @@ const KIND_LABELS: Record<HomeSectionKind, string> = {
   "product-shelf": "Product Shelf",
 };
 
-const SECTION_TYPE_OPTIONS: CmsSectionType[] = [
-  "EDITORIAL_STORY",
-  "HERO_BANNER",
-  "ANNOUNCEMENT_BAR",
-  "PURITY_GUIDE",
-  "POLICY_PAGE",
+const SECTION_TYPE_OPTIONS: Array<{ value: CmsSectionType; label: string }> = [
+  { value: "POLICY_PAGE", label: "Policy Page" },
+  { value: "PURITY_GUIDE", label: "Guide Page" },
+  { value: "EDITORIAL_STORY", label: "Brand / Editorial" },
 ];
 
 const CHROME_HEADER_ID = "chrome-header";
@@ -190,11 +198,11 @@ function slugifyId(input: string, fallback: string): string {
 }
 
 export function ContentManager() {
-  const [tab, setTab] = useState<"homepage" | "blocks">("homepage");
+  const [tab, setTab] = useState<"homepage" | "static-pages">("homepage");
   const [blocks, setBlocks] = useState<CmsBlock[]>([]);
   const [layoutSections, setLayoutSections] = useState<HomeLayoutSectionEntry[]>(DEFAULT_HOME_LAYOUT);
   const [selectedSectionId, setSelectedSectionId] = useState<string>("sec-hero");
-  const [selectedBlockSlug, setSelectedBlockSlug] = useState<string>("");
+  const [selectedStaticSlug, setSelectedStaticSlug] = useState<string>("about");
 
   const [draftTitle, setDraftTitle] = useState("");
   const [draftPublished, setDraftPublished] = useState(true);
@@ -211,11 +219,11 @@ export function ContentManager() {
   const [newSectionKind, setNewSectionKind] = useState<HomeSectionKind>("feature-banner");
   const [newSectionLabel, setNewSectionLabel] = useState("");
 
-  // Add Block form state (Pages & Blocks tab)
-  const [showAddBlock, setShowAddBlock] = useState(false);
-  const [newBlockSlug, setNewBlockSlug] = useState("");
-  const [newBlockTitle, setNewBlockTitle] = useState("");
-  const [newBlockType, setNewBlockType] = useState<CmsSectionType>("EDITORIAL_STORY");
+  // Add Static Page form state (Static Pages tab)
+  const [showAddStaticPage, setShowAddStaticPage] = useState(false);
+  const [newPageSlug, setNewPageSlug] = useState("");
+  const [newPageTitle, setNewPageTitle] = useState("");
+  const [newPageType, setNewPageType] = useState<CmsSectionType>("POLICY_PAGE");
 
   const [catalogueProducts, setCatalogueProducts] = useState<ShelfProductSummary[]>([]);
   const [catalogueCategories, setCatalogueCategories] = useState<ShelfCategorySummary[]>([]);
@@ -244,6 +252,18 @@ export function ContentManager() {
     setIsDirty(false);
   }
 
+  function syncDraftFromStaticPage(entry: StaticPageEntry) {
+    setDraftTitle(entry.title);
+    setDraftPublished(entry.isPublished);
+    const normalized = normalizeStaticPagePayload(
+      entry.block?.payload,
+      entry.definition,
+      entry.sectionType
+    );
+    setDraftPayload(normalized as unknown as Record<string, unknown>);
+    setIsDirty(false);
+  }
+
   function resolveChromeDefaults(idOrSlug: string): { slug: string; title: string; payload: Record<string, unknown> } | null {
     if (idOrSlug === CHROME_HEADER_ID || idOrSlug === "site-header") {
       return { slug: "site-header", title: "Site Header Bar", payload: DEFAULT_HEADER_PAYLOAD };
@@ -254,7 +274,7 @@ export function ContentManager() {
     return null;
   }
 
-  async function load(opts?: { keepSectionId?: string; keepBlockSlug?: string }) {
+  async function load(opts?: { keepSectionId?: string; keepStaticSlug?: string; activeTab?: "homepage" | "static-pages" }) {
     try {
       const [cmsRes, catRes] = await Promise.all([
         fetch("/admin/api/admin/content/blocks", { cache: "no-store" }),
@@ -289,8 +309,11 @@ export function ContentManager() {
         setAnnHref(typeof p.href === "string" ? p.href : "");
       }
 
+      const staticList = buildStaticPageList(list);
+      const effectiveTab = opts?.activeTab ?? tab;
       const targetSecId = opts?.keepSectionId ?? selectedSectionId;
-      if (tab === "homepage") {
+
+      if (effectiveTab === "homepage") {
         const chrome = resolveChromeDefaults(targetSecId);
         if (chrome) {
           setSelectedSectionId(targetSecId);
@@ -316,15 +339,13 @@ export function ContentManager() {
         }
       }
 
-      const targetSlug = opts?.keepBlockSlug ?? selectedBlockSlug;
-      const matchedBlock =
-        list.find((b) => b.slug === targetSlug) ??
-        list.find((b) => b.slug !== "home-layout") ??
-        list[0];
-      if (matchedBlock) {
-        setSelectedBlockSlug(matchedBlock.slug);
-        if (tab === "blocks") {
-          syncDraftFromBlock(matchedBlock);
+      const targetSlug = opts?.keepStaticSlug ?? selectedStaticSlug;
+      const matchedStatic =
+        staticList.find((p) => p.slug === targetSlug) ?? staticList[0];
+      if (matchedStatic) {
+        setSelectedStaticSlug(matchedStatic.slug);
+        if (effectiveTab === "static-pages") {
+          syncDraftFromStaticPage(matchedStatic);
         }
       }
     } catch {
@@ -370,7 +391,7 @@ export function ContentManager() {
       if (ok) {
         setLayoutSections(nextSections);
         if (statusMsg) setMsg(statusMsg);
-        await load({ keepSectionId: selectedSectionId, keepBlockSlug: selectedBlockSlug });
+        await load({ keepSectionId: selectedSectionId, keepStaticSlug: selectedStaticSlug });
       }
       return ok;
     } finally {
@@ -403,10 +424,10 @@ export function ContentManager() {
     setErr("");
   }
 
-  function selectBlock(block: CmsBlock) {
-    setTab("blocks");
-    setSelectedBlockSlug(block.slug);
-    syncDraftFromBlock(block);
+  function selectStaticPage(entry: StaticPageEntry) {
+    setTab("static-pages");
+    setSelectedStaticSlug(entry.slug);
+    syncDraftFromStaticPage(entry);
     setMsg("");
     setErr("");
   }
@@ -703,66 +724,123 @@ export function ContentManager() {
         setMsg(`Saved "${draftTitle || sec.label}" — live Storefront updated!`);
         await load({ keepSectionId: sec.id });
       } else {
-        const existing = blocks.find((b) => b.slug === selectedBlockSlug);
-        if (!existing) return;
-        const ok = await upsertBlock(
-          existing.slug,
-          existing.sectionType,
-          draftTitle.trim() || existing.title,
+        const staticList = buildStaticPageList(blocks);
+        const entry = staticList.find((p) => p.slug === selectedStaticSlug);
+        if (!entry) return;
+        const normalized = normalizeStaticPagePayload(
           draftPayload,
+          entry.definition,
+          entry.sectionType
+        );
+        const ok = await upsertBlock(
+          entry.slug,
+          entry.sectionType,
+          draftTitle.trim() || entry.title,
+          normalized as unknown as Record<string, unknown>,
           draftPublished
         );
         if (!ok) return;
         setIsDirty(false);
-        setMsg(`Saved "${draftTitle}" — live Storefront cache purged!`);
-        await load({ keepBlockSlug: existing.slug });
+        setMsg(`Saved "${draftTitle.trim() || entry.title}" — live at ${entry.routePath}!`);
+        await load({ keepStaticSlug: entry.slug, activeTab: "static-pages" });
       }
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleCreateBlock() {
+  async function handleCreateStaticPage() {
     setErr("");
     setMsg("");
-    const slug = slugifyId(newBlockSlug || newBlockTitle, "");
-    if (!slug) {
-      setErr("Please enter a valid slug (letters, numbers, hyphens).");
+    const rawSlug = slugifyId(newPageSlug || newPageTitle, "");
+    if (!rawSlug) {
+      setErr("Please enter a valid page title or URL slug (letters, numbers, hyphens).");
       return;
     }
-    const title = newBlockTitle.trim() || slug;
-    const starterPayload: Record<string, unknown> =
-      newBlockType === "HERO_BANNER"
-        ? { heading: title, subheading: "", ctaLabel: "Shop Now", ctaHref: "/collections/all", imageSrc: "/images/hero-silver.jpg", imageAlt: title }
-        : newBlockType === "ANNOUNCEMENT_BAR"
-          ? { text: title, href: "/collections/all", enabled: true }
-          : newBlockType === "POLICY_PAGE" || newBlockType === "PURITY_GUIDE"
-            ? { subtitle: "", lastUpdated: "December 2026", body: "", sections: [] }
-            : { heading: title, description: "", items: [] };
+    const existingBuiltIn = getBuiltInStaticPage(rawSlug);
+    const dbSlug = existingBuiltIn
+      ? existingBuiltIn.slug
+      : rawSlug.startsWith("policy-")
+        ? rawSlug
+        : `policy-${rawSlug}`;
 
-    const ok = await upsertBlock(slug, newBlockType, title, starterPayload, true);
+    if (blocks.some((b) => b.slug === dbSlug) || existingBuiltIn) {
+      setErr(`A static page with slug "${dbSlug}" already exists. Select it from the list to edit.`);
+      return;
+    }
+
+    const title = newPageTitle.trim() || rawSlug;
+    const defaultEyebrow =
+      newPageType === "POLICY_PAGE"
+        ? "Policy"
+        : newPageType === "PURITY_GUIDE"
+          ? "Guide"
+          : "Information";
+    const starterPayload = normalizeStaticPagePayload(
+      {
+        eyebrow: defaultEyebrow,
+        subtitle: `Details and guidelines for ${title}.`,
+        lastUpdated: "December 2026",
+        heroImageSrc: "",
+        heroImageAlt: "",
+        body: "",
+        showContactCard: true,
+        sections: [
+          {
+            heading: "Overview",
+            paragraphs: [""],
+            bullets: [],
+            imageSrc: "",
+            imageAlt: "",
+          },
+        ],
+      },
+      undefined,
+      newPageType
+    );
+
+    const ok = await upsertBlock(
+      dbSlug,
+      newPageType,
+      title,
+      starterPayload as unknown as Record<string, unknown>,
+      true
+    );
     if (!ok) return;
-    setShowAddBlock(false);
-    setNewBlockSlug("");
-    setNewBlockTitle("");
-    setMsg(`Created block "${slug}".`);
-    await load({ keepBlockSlug: slug });
+    setShowAddStaticPage(false);
+    setNewPageSlug("");
+    setNewPageTitle("");
+    setMsg(`Created static page "${title}" — live at ${getStaticPageRoutePath(dbSlug)}!`);
+    await load({ keepStaticSlug: dbSlug, activeTab: "static-pages" });
   }
 
-  async function handleDeleteBlock(slug: string) {
-    if (!window.confirm(`Permanently delete CMS block "${slug}"?`)) return;
+  async function handleDeleteStaticPage(entry: StaticPageEntry) {
+    if (entry.isBuiltIn && !entry.isSavedInDb) {
+      return;
+    }
+    const confirmMsg = entry.isBuiltIn
+      ? `Reset "${entry.title}" back to its default content? Your custom edits in D1 will be removed.`
+      : `Permanently delete static page "${entry.title}" (${entry.routePath})?`;
+    if (!window.confirm(confirmMsg)) return;
     setErr("");
     setMsg("");
-    const res = await fetch(`/admin/api/admin/content/blocks/${encodeURIComponent(slug)}`, {
+    const res = await fetch(`/admin/api/admin/content/blocks/${encodeURIComponent(entry.slug)}`, {
       method: "DELETE",
     });
     const body = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) {
-      setErr(body.error?.message ?? "Failed to delete block.");
+      setErr(body.error?.message ?? "Failed to delete static page.");
       return;
     }
-    setMsg(`Deleted block "${slug}".`);
-    await load({ keepBlockSlug: "" });
+    setMsg(
+      entry.isBuiltIn
+        ? `Reset "${entry.title}" back to its built-in default content.`
+        : `Deleted static page "${entry.title}".`
+    );
+    await load({
+      keepStaticSlug: entry.isBuiltIn ? entry.slug : "about",
+      activeTab: "static-pages",
+    });
   }
 
   function setField(key: string, val: unknown) {
@@ -825,16 +903,25 @@ export function ContentManager() {
     });
   }
 
+  const staticPages = buildStaticPageList(blocks);
+  const brandStaticPages = staticPages.filter((p) => p.group === "brand");
+  const policyStaticPages = staticPages.filter((p) => p.group === "policy");
+  const customStaticPages = staticPages.filter((p) => p.group === "custom");
+
   const activeChrome =
     tab === "homepage" ? resolveChromeDefaults(selectedSectionId) : null;
   const activeSection =
     tab === "homepage" && !activeChrome
       ? layoutSections.find((s) => s.id === selectedSectionId)
       : undefined;
+  const activeStaticPage =
+    tab === "static-pages"
+      ? staticPages.find((p) => p.slug === selectedStaticSlug) ?? staticPages[0]
+      : undefined;
   const activeBlock =
     tab === "homepage"
       ? blocks.find((b) => b.slug === (activeChrome?.slug ?? activeSection?.slug))
-      : blocks.find((b) => b.slug === selectedBlockSlug);
+      : activeStaticPage?.block;
 
   async function persistShelfChange(
     nextPayload: Record<string, unknown>,
@@ -1910,52 +1997,513 @@ export function ContentManager() {
     );
   }
 
+  function renderStaticPageFields() {
+    const eyebrow = typeof draftPayload.eyebrow === "string" ? draftPayload.eyebrow : "";
+    const subtitle = typeof draftPayload.subtitle === "string" ? draftPayload.subtitle : "";
+    const lastUpdated = typeof draftPayload.lastUpdated === "string" ? draftPayload.lastUpdated : "";
+    const heroImageSrc = typeof draftPayload.heroImageSrc === "string" ? draftPayload.heroImageSrc : "";
+    const heroImageAlt = typeof draftPayload.heroImageAlt === "string" ? draftPayload.heroImageAlt : "";
+    const body = typeof draftPayload.body === "string" ? draftPayload.body : "";
+    const showContactCard = draftPayload.showContactCard !== false;
+    const rawSections = Array.isArray(draftPayload.sections)
+      ? (draftPayload.sections as Array<Record<string, unknown>>)
+      : [];
+    const sections: StaticPageSubsectionDraft[] = rawSections.map((obj) => ({
+      heading: typeof obj.heading === "string" ? obj.heading : "",
+      paragraphs: Array.isArray(obj.paragraphs)
+        ? obj.paragraphs.filter((x): x is string => typeof x === "string")
+        : [],
+      bullets: Array.isArray(obj.bullets)
+        ? obj.bullets.filter((x): x is string => typeof x === "string")
+        : [],
+      imageSrc: typeof obj.imageSrc === "string" ? obj.imageSrc : "",
+      imageAlt: typeof obj.imageAlt === "string" ? obj.imageAlt : "",
+    }));
+
+    const updateSections = (next: StaticPageSubsectionDraft[]) => {
+      setIsDirty(true);
+      setDraftPayload((prev) => ({ ...prev, sections: next }));
+    };
+
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Page Title (H1)</span>
+            <input
+              value={draftTitle}
+              onChange={(e) => {
+                setIsDirty(true);
+                setDraftTitle(e.target.value);
+              }}
+              placeholder="e.g. Shipping & Delivery Policy"
+              className="admin-input"
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Eyebrow Label</span>
+            <input
+              value={eyebrow}
+              onChange={(e) => setField("eyebrow", e.target.value)}
+              placeholder="e.g. Policy, Guide, Shri Gaajanmaa Silver"
+              className="admin-input"
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Last Updated</span>
+            <input
+              value={lastUpdated}
+              onChange={(e) => setField("lastUpdated", e.target.value)}
+              placeholder="e.g. December 2026"
+              className="admin-input"
+            />
+          </label>
+        </div>
+
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+          <span style={{ fontWeight: 500 }}>Subtitle</span>
+          <input
+            value={subtitle}
+            onChange={(e) => setField("subtitle", e.target.value)}
+            placeholder="Short summary shown beneath the page title"
+            className="admin-input"
+          />
+        </label>
+
+        <div
+          style={{
+            padding: 14,
+            borderRadius: 8,
+            background: "#fafafa",
+            border: "1px solid var(--admin-border)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+          }}
+        >
+          <ImageInput
+            label="Header / Banner Image (optional — Path or Upload from Device)"
+            value={heroImageSrc}
+            purpose="COLLECTION_HERO"
+            placeholder="/images/... or paste URL / upload file"
+            tip="Optional wide banner image shown below the page heading. Leave empty for a text-only policy page."
+            onChange={(v) => setField("heroImageSrc", v)}
+            onUploaded={() =>
+              setMsg("Banner image uploaded to R2. Click 'Save & Publish Live' to apply.")
+            }
+          />
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Banner Image Alt Text</span>
+            <input
+              value={heroImageAlt}
+              onChange={(e) => setField("heroImageAlt", e.target.value)}
+              placeholder="Describe the banner image for accessibility"
+              className="admin-input"
+            />
+          </label>
+        </div>
+
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+          <span style={{ fontWeight: 500 }}>Intro / Body Text (one paragraph per line)</span>
+          <textarea
+            rows={4}
+            value={body}
+            onChange={(e) => setField("body", e.target.value)}
+            placeholder="Opening paragraph(s) displayed at the top of this page"
+            className="admin-input"
+            style={{ height: "auto", padding: 10, lineHeight: 1.5 }}
+          />
+        </label>
+
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+          <input
+            type="checkbox"
+            checked={showContactCard}
+            onChange={(e) => setField("showContactCard", e.target.checked)}
+          />
+          <span>Show Showroom & Grievance Contact Card at bottom of page</span>
+        </label>
+
+        {/* Subsections Editor */}
+        <div
+          style={{
+            borderTop: "1px solid var(--admin-border)",
+            paddingTop: 14,
+            display: "flex",
+            flexDirection: "column",
+            gap: 12,
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+            <strong
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+                color: "var(--admin-ink-muted)",
+              }}
+            >
+              Page Subsections ({sections.length})
+            </strong>
+            <button
+              type="button"
+              className="admin-btn-secondary"
+              style={{ height: 30, padding: "0 12px", fontSize: 12 }}
+              onClick={() =>
+                updateSections([
+                  ...sections,
+                  { heading: "New Subsection", paragraphs: [""], bullets: [], imageSrc: "", imageAlt: "" },
+                ])
+              }
+            >
+              + Add Subsection
+            </button>
+          </div>
+
+          {sections.length === 0 ? (
+            <p
+              style={{
+                margin: 0,
+                padding: 14,
+                borderRadius: 8,
+                background: "#fafafa",
+                border: "1px dashed var(--admin-border)",
+                fontSize: 12.5,
+                color: "var(--admin-ink-subtle)",
+              }}
+            >
+              No subsections yet. Click <strong>+ Add Subsection</strong> to add headings, paragraphs, bullet points, or images.
+            </p>
+          ) : null}
+
+          {sections.map((sub, idx) => (
+            <div
+              key={idx}
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: "#fafafa",
+                border: "1px solid var(--admin-border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+                  Subsection #{idx + 1}{sub.heading ? ` · ${sub.heading}` : ""}
+                </span>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    className="admin-btn-secondary"
+                    style={{ height: 26, padding: "0 8px", fontSize: 11 }}
+                    onClick={() => updateSections(moveItem(sections, idx, -1))}
+                  >
+                    ↑ Up
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === sections.length - 1}
+                    className="admin-btn-secondary"
+                    style={{ height: 26, padding: "0 8px", fontSize: 11 }}
+                    onClick={() => updateSections(moveItem(sections, idx, 1))}
+                  >
+                    ↓ Down
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn-secondary"
+                    style={{ height: 26, padding: "0 8px", fontSize: 11, color: "var(--admin-danger-ink)" }}
+                    onClick={() => updateSections(sections.filter((_, i) => i !== idx))}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                <span style={{ fontWeight: 500 }}>Subsection Heading (H2)</span>
+                <input
+                  value={sub.heading}
+                  onChange={(e) => {
+                    const next = [...sections];
+                    next[idx] = { ...sub, heading: e.target.value };
+                    updateSections(next);
+                  }}
+                  placeholder="e.g. Dispatch & Delivery Timelines"
+                  className="admin-input"
+                />
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                <span style={{ fontWeight: 500 }}>Paragraphs (one per line)</span>
+                <textarea
+                  rows={3}
+                  value={sub.paragraphs.join("\n")}
+                  onChange={(e) => {
+                    const next = [...sections];
+                    next[idx] = { ...sub, paragraphs: e.target.value.split("\n") };
+                    updateSections(next);
+                  }}
+                  placeholder="Write one paragraph per line"
+                  className="admin-input"
+                  style={{ height: "auto", padding: 8, lineHeight: 1.5 }}
+                />
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                <span style={{ fontWeight: 500 }}>Bullet Points (one per line, optional)</span>
+                <textarea
+                  rows={2}
+                  value={sub.bullets.join("\n")}
+                  onChange={(e) => {
+                    const next = [...sections];
+                    next[idx] = {
+                      ...sub,
+                      bullets: e.target.value.split("\n").filter((l) => l.length > 0),
+                    };
+                    updateSections(next);
+                  }}
+                  placeholder="One bullet point per line"
+                  className="admin-input"
+                  style={{ height: "auto", padding: 8, lineHeight: 1.5 }}
+                />
+              </label>
+
+              <div
+                style={{
+                  paddingTop: 8,
+                  borderTop: "1px dashed var(--admin-border)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                }}
+              >
+                <ImageInput
+                  compact
+                  label="Subsection Image (optional — Path or Upload from Device)"
+                  value={sub.imageSrc}
+                  purpose="COLLECTION_HERO"
+                  onChange={(val) => {
+                    const next = [...sections];
+                    next[idx] = { ...sub, imageSrc: val };
+                    updateSections(next);
+                  }}
+                  onUploaded={() =>
+                    setMsg("Subsection image uploaded to R2. Click 'Save & Publish Live' to apply.")
+                  }
+                />
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--admin-ink-muted)" }}>
+                  <span>Subsection Image Alt Text</span>
+                  <input
+                    value={sub.imageAlt}
+                    onChange={(e) => {
+                      const next = [...sections];
+                      next[idx] = { ...sub, imageAlt: e.target.value };
+                      updateSections(next);
+                    }}
+                    placeholder="Describe the image (optional)"
+                    className="admin-input"
+                    style={{ height: 32, fontSize: 12 }}
+                  />
+                </label>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  function renderStaticPageSidebarItem(entry: StaticPageEntry) {
+    const active = entry.slug === activeStaticPage?.slug;
+    const statusLabel = !entry.isSavedInDb
+      ? "Default"
+      : entry.isPublished
+        ? "Published"
+        : "Draft";
+    return (
+      <button
+        key={entry.slug}
+        type="button"
+        onClick={() => selectStaticPage(entry)}
+        style={{
+          textAlign: "left",
+          padding: "10px 12px",
+          borderRadius: 8,
+          border: `1px solid ${active ? "#0b0c10" : "transparent"}`,
+          cursor: "pointer",
+          background: active ? "#0b0c10" : "transparent",
+          color: active ? "#ffffff" : "#18181b",
+          display: "flex",
+          flexDirection: "column",
+          gap: 3,
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: active ? 600 : 500, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {entry.title}
+          </span>
+          <span
+            style={{
+              fontSize: 10,
+              padding: "2px 6px",
+              borderRadius: 4,
+              flexShrink: 0,
+              background: active
+                ? "rgba(255,255,255,0.16)"
+                : statusLabel === "Published"
+                  ? "#ecfdf5"
+                  : statusLabel === "Draft"
+                    ? "#fef3c7"
+                    : "#f4f4f5",
+              color: active
+                ? "#ffffff"
+                : statusLabel === "Published"
+                  ? "#065f46"
+                  : statusLabel === "Draft"
+                    ? "#92400e"
+                    : "#52525b",
+            }}
+          >
+            {statusLabel}
+          </span>
+        </div>
+        <div style={{ fontSize: 11, opacity: 0.72 }}>{entry.routePath}</div>
+      </button>
+    );
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap" }}>
-        <div>
-          <h1 style={{ margin: "0 0 6px", fontSize: 24, fontWeight: 600 }}>Storefront Content & Homepage Builder</h1>
-          <p style={{ margin: 0, fontSize: 13, color: "var(--admin-ink-subtle)" }}>
-            Add, edit, delete, hide, and reorder every section and card on the storefront homepage — 100% self-hosted on D1 & R2.
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button
-            type="button"
-            className={tab === "homepage" ? "admin-btn-primary" : "admin-btn-secondary"}
-            onClick={() => {
-              setTab("homepage");
-              const sec = layoutSections.find((s) => s.id === selectedSectionId) ?? layoutSections[0];
-              if (sec) {
-                setSelectedSectionId(sec.id);
-                syncDraftFromBlock(blocks.find((b) => b.slug === sec.slug), sec.label);
-              }
-            }}
-          >
-            Homepage Builder ({layoutSections.length})
-          </button>
-          <button
-            type="button"
-            className={tab === "blocks" ? "admin-btn-primary" : "admin-btn-secondary"}
-            onClick={() => {
-              setTab("blocks");
-              const b = blocks.find((x) => x.slug === selectedBlockSlug) ?? blocks[0];
-              if (b) {
-                setSelectedBlockSlug(b.slug);
-                syncDraftFromBlock(b);
-              }
-            }}
-          >
-            Pages, Guides & All Blocks ({blocks.length})
-          </button>
-        </div>
+      <div>
+        <h1 style={{ margin: "0 0 6px", fontSize: 24, fontWeight: 600 }}>Storefront Content & Page Builder</h1>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--admin-ink-subtle)" }}>
+          Manage your entire storefront in two places — <strong>Home Page</strong> sections and <strong>Static Pages</strong> — with Path or Local Device image uploads on every image.
+        </p>
       </div>
 
       <InfoBar
         title="Full Live Storefront Sync (Zero Paid APIs)"
-        description="Every section change writes straight to your Cloudflare D1 database and purges the edge cache instantly. Uploaded images go directly to your R2 bucket. Zero third-party SaaS or paid APIs required."
-        affects={["Homepage Order", "Banners & Cards", "Announcement Bar", "Policies & Guides"]}
+        description="Every change writes straight to your Cloudflare D1 database and purges the edge cache instantly. Uploaded images go directly to your R2 bucket. Zero third-party SaaS or paid APIs required."
+        affects={["Home Page Sections", "Header & Footer", "Static Pages", "R2 Media Uploads"]}
       />
+
+      {/* Prominent 2-Tab Segmented Bar: Home Page | Static Pages */}
+      <div
+        role="tablist"
+        aria-label="Storefront content areas"
+        style={{
+          display: "inline-flex",
+          gap: 6,
+          padding: 5,
+          borderRadius: 10,
+          background: "#f4f4f5",
+          border: "1px solid var(--admin-border)",
+          width: "fit-content",
+          flexWrap: "wrap",
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "homepage"}
+          onClick={() => {
+            setTab("homepage");
+            setMsg("");
+            setErr("");
+            const chrome = resolveChromeDefaults(selectedSectionId);
+            if (chrome) {
+              syncDraftFromBlock(
+                blocks.find((b) => b.slug === chrome.slug),
+                chrome.title,
+                chrome.payload
+              );
+              return;
+            }
+            const sec = layoutSections.find((s) => s.id === selectedSectionId) ?? layoutSections[0];
+            if (sec) {
+              setSelectedSectionId(sec.id);
+              syncDraftFromBlock(blocks.find((b) => b.slug === sec.slug), sec.label);
+            }
+          }}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "9px 18px",
+            borderRadius: 7,
+            border: 0,
+            cursor: "pointer",
+            fontSize: 13.5,
+            fontWeight: 600,
+            background: tab === "homepage" ? "#0b0c10" : "transparent",
+            color: tab === "homepage" ? "#ffffff" : "#3f3f46",
+            boxShadow: tab === "homepage" ? "0 1px 2px rgba(0,0,0,0.12)" : "none",
+          }}
+        >
+          <span>Home Page</span>
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 600,
+              padding: "2px 7px",
+              borderRadius: 999,
+              background: tab === "homepage" ? "rgba(255,255,255,0.18)" : "#e4e4e7",
+              color: tab === "homepage" ? "#ffffff" : "#52525b",
+            }}
+          >
+            {layoutSections.length} sections
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "static-pages"}
+          onClick={() => {
+            setTab("static-pages");
+            setMsg("");
+            setErr("");
+            const entry = staticPages.find((p) => p.slug === selectedStaticSlug) ?? staticPages[0];
+            if (entry) {
+              setSelectedStaticSlug(entry.slug);
+              syncDraftFromStaticPage(entry);
+            }
+          }}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "9px 18px",
+            borderRadius: 7,
+            border: 0,
+            cursor: "pointer",
+            fontSize: 13.5,
+            fontWeight: 600,
+            background: tab === "static-pages" ? "#0b0c10" : "transparent",
+            color: tab === "static-pages" ? "#ffffff" : "#3f3f46",
+            boxShadow: tab === "static-pages" ? "0 1px 2px rgba(0,0,0,0.12)" : "none",
+          }}
+        >
+          <span>Static Pages</span>
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 600,
+              padding: "2px 7px",
+              borderRadius: 999,
+              background: tab === "static-pages" ? "rgba(255,255,255,0.18)" : "#e4e4e7",
+              color: tab === "static-pages" ? "#ffffff" : "#52525b",
+            }}
+          >
+            {staticPages.length} pages
+          </span>
+        </button>
+      </div>
 
       {msg ? <p style={{ margin: 0, padding: "10px 12px", borderRadius: 6, background: "#ecfdf5", border: "1px solid #a7f3d0", color: "var(--admin-success-ink)", fontSize: 13 }}>{msg}</p> : null}
       {err ? <p role="alert" style={{ margin: 0, padding: "10px 12px", borderRadius: 6, background: "var(--admin-danger-bg)", border: "1px solid var(--admin-danger-border)", color: "var(--admin-danger-ink)", fontSize: 13 }}>{err}</p> : null}
@@ -2058,6 +2606,8 @@ export function ContentManager() {
                       <option value="showcase-grid">Card Showcase Grid</option>
                       <option value="product-shelf">Product Shelf</option>
                       <option value="categories">Shop by Category</option>
+                      <option value="gender">Shop by Gender</option>
+                      <option value="occasion">Shop by Occasion</option>
                       <option value="hero">Hero Banner</option>
                     </select>
                   </label>
@@ -2300,129 +2850,199 @@ export function ContentManager() {
           </div>
         </>
       ) : (
-        /* Pages, Guides & All Blocks Tab */
-        <div style={{ display: "grid", gridTemplateColumns: "290px 1fr", gap: 18, alignItems: "start" }}>
-          <div className="admin-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-            <button
-              type="button"
-              className="admin-btn-primary"
-              style={{ height: 32, fontSize: 12, marginBottom: 4 }}
-              onClick={() => setShowAddBlock((v) => !v)}
-            >
-              + New CMS Block
-            </button>
+        /* Static Pages Tab */
+        <div style={{ display: "grid", gridTemplateColumns: "320px 1fr", gap: 18, alignItems: "start" }}>
+          <div className="admin-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--admin-ink-muted)" }}>
+                Static Pages
+              </span>
+              <button
+                type="button"
+                className="admin-btn-primary"
+                style={{ height: 30, padding: "0 10px", fontSize: 12 }}
+                onClick={() => setShowAddStaticPage((v) => !v)}
+              >
+                + Add Static Page
+              </button>
+            </div>
 
-            {showAddBlock ? (
-              <div style={{ padding: 12, borderRadius: 8, background: "#fafafa", border: "1px solid var(--admin-border)", display: "flex", flexDirection: "column", gap: 8, marginBottom: 6 }}>
-                <input
-                  value={newBlockTitle}
-                  onChange={(e) => setNewBlockTitle(e.target.value)}
-                  placeholder="Title (e.g. Festive Guide)"
-                  className="admin-input"
-                />
-                <input
-                  value={newBlockSlug}
-                  onChange={(e) => setNewBlockSlug(e.target.value)}
-                  placeholder="slug-name (auto if blank)"
-                  className="admin-input"
-                />
-                <select
-                  value={newBlockType}
-                  onChange={(e) => setNewBlockType(e.target.value as CmsSectionType)}
-                  className="admin-input"
-                >
-                  {SECTION_TYPE_OPTIONS.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
+            {showAddStaticPage ? (
+              <div style={{ padding: 12, borderRadius: 8, background: "#fafafa", border: "1px solid var(--admin-border)", display: "flex", flexDirection: "column", gap: 8 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5 }}>
+                  <span style={{ fontWeight: 500 }}>Page Title</span>
+                  <input
+                    value={newPageTitle}
+                    onChange={(e) => setNewPageTitle(e.target.value)}
+                    placeholder="e.g. Warranty & Repair Policy"
+                    className="admin-input"
+                  />
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5 }}>
+                  <span style={{ fontWeight: 500 }}>URL Slug (optional)</span>
+                  <input
+                    value={newPageSlug}
+                    onChange={(e) => setNewPageSlug(e.target.value)}
+                    placeholder="auto from title (e.g. warranty-policy)"
+                    className="admin-input"
+                  />
+                  <span style={{ fontSize: 10.5, color: "var(--admin-ink-subtle)" }}>
+                    Live URL: /policies/{(slugifyId(newPageSlug || newPageTitle, "your-page")).replace(/^policy-/, "")}
+                  </span>
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5 }}>
+                  <span style={{ fontWeight: 500 }}>Page Type</span>
+                  <select
+                    value={newPageType}
+                    onChange={(e) => setNewPageType(e.target.value as CmsSectionType)}
+                    className="admin-input"
+                  >
+                    {SECTION_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <div style={{ display: "flex", gap: 6 }}>
-                  <button type="button" className="admin-btn-primary" style={{ height: 30, fontSize: 12 }} onClick={() => void handleCreateBlock()}>
-                    Create
+                  <button
+                    type="button"
+                    className="admin-btn-primary"
+                    style={{ height: 32, fontSize: 12 }}
+                    onClick={() => void handleCreateStaticPage()}
+                  >
+                    Create Page
                   </button>
-                  <button type="button" className="admin-btn-secondary" style={{ height: 30, fontSize: 12 }} onClick={() => setShowAddBlock(false)}>
+                  <button
+                    type="button"
+                    className="admin-btn-secondary"
+                    style={{ height: 32, fontSize: 12 }}
+                    onClick={() => setShowAddStaticPage(false)}
+                  >
                     Cancel
                   </button>
                 </div>
               </div>
             ) : null}
 
-            {blocks.map((b) => {
-              const active = b.slug === selectedBlockSlug;
-              return (
-                <button
-                  key={b.slug}
-                  type="button"
-                  onClick={() => selectBlock(b)}
-                  style={{
-                    textAlign: "left",
-                    padding: "10px 12px",
-                    borderRadius: 6,
-                    border: 0,
-                    cursor: "pointer",
-                    background: active ? "#0b0c10" : "transparent",
-                    color: active ? "#ffffff" : "#27272a",
-                  }}
-                >
-                  <div style={{ fontSize: 13, fontWeight: active ? 600 : 500 }}>{b.title}</div>
-                  <div style={{ fontSize: 10.5, opacity: 0.72, marginTop: 2 }}>
-                    {b.slug} · {b.isPublished ? "Published" : "Draft"}
-                  </div>
-                </button>
-              );
-            })}
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
+              <div style={{ fontSize: 10.5, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--admin-ink-subtle)", padding: "4px 6px 2px" }}>
+                Brand & Guides ({brandStaticPages.length})
+              </div>
+              {brandStaticPages.map(renderStaticPageSidebarItem)}
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--admin-border)" }}>
+              <div style={{ fontSize: 10.5, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--admin-ink-subtle)", padding: "4px 6px 2px" }}>
+                Policies & Legal ({policyStaticPages.length})
+              </div>
+              {policyStaticPages.map(renderStaticPageSidebarItem)}
+            </div>
+
+            {customStaticPages.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--admin-border)" }}>
+                <div style={{ fontSize: 10.5, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--admin-ink-subtle)", padding: "4px 6px 2px" }}>
+                  Custom Static Pages ({customStaticPages.length})
+                </div>
+                {customStaticPages.map(renderStaticPageSidebarItem)}
+              </div>
+            ) : null}
           </div>
 
-          {activeBlock ? (
+          {activeStaticPage ? (
             <div className="admin-card" style={{ padding: 22, display: "flex", flexDirection: "column", gap: 16 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
-                <div>
-                  <h2 style={{ margin: "0 0 4px", fontSize: 18, fontWeight: 600 }}>{activeBlock.title}</h2>
-                  <p style={{ margin: 0, fontSize: 12.5, color: "var(--admin-ink-subtle)" }}>
-                    {SECTION_DESCRIPTIONS[activeBlock.slug] ?? `${activeBlock.sectionType} · ${activeBlock.slug}`}
+              <div
+                style={{
+                  position: "sticky",
+                  top: 0,
+                  zIndex: 10,
+                  background: "#fff",
+                  padding: "4px 0 12px",
+                  borderBottom: "1px solid var(--admin-border)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+                  <h2 style={{ margin: "0 0 3px", fontSize: 18, fontWeight: 600 }}>
+                    {activeStaticPage.title}
+                  </h2>
+                  <p style={{ margin: 0, fontSize: 12, color: "var(--admin-ink-subtle)" }}>
+                    {activeStaticPage.description} · Live path: <strong>{activeStaticPage.routePath}</strong>
                   </p>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {isDirty ? (
+                    <span className="admin-badge admin-badge-warn">Unsaved changes</span>
+                  ) : null}
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12 }}>
                     <input
                       type="checkbox"
                       checked={draftPublished}
-                      onChange={(e) => setDraftPublished(e.target.checked)}
+                      onChange={(e) => {
+                        setIsDirty(true);
+                        setDraftPublished(e.target.checked);
+                      }}
                     />
                     Published
                   </label>
+                  <a
+                    href={`${getStorefrontBaseUrl() === "/" ? "" : getStorefrontBaseUrl()}${activeStaticPage.routePath}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="admin-btn-outline"
+                    style={{ height: 34, padding: "0 10px", fontSize: 12, display: "inline-flex", alignItems: "center", textDecoration: "none" }}
+                  >
+                    Open Page ↗
+                  </a>
+                  {!activeStaticPage.isBuiltIn || activeStaticPage.isSavedInDb ? (
+                    <button
+                      type="button"
+                      className="admin-btn-secondary"
+                      style={{ height: 34, padding: "0 10px", fontSize: 12, color: "var(--admin-danger-ink)" }}
+                      onClick={() => void handleDeleteStaticPage(activeStaticPage)}
+                    >
+                      {activeStaticPage.isBuiltIn ? "Reset Default" : "Delete Page"}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="admin-btn-secondary"
-                    style={{ height: 30, padding: "0 10px", fontSize: 12, color: "var(--admin-danger-ink)" }}
-                    onClick={() => void handleDeleteBlock(activeBlock.slug)}
+                    disabled={saving}
+                    className="admin-btn-primary"
+                    style={{ height: 34, padding: "0 14px", fontSize: 12.5 }}
+                    onClick={() => void handleSaveCurrent()}
                   >
-                    Delete Block
+                    {saving ? "Publishing..." : "Save & Publish Live"}
                   </button>
                 </div>
               </div>
 
-              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
-                <span style={{ fontWeight: 500 }}>Internal Block Title</span>
-                <input
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  className="admin-input"
-                />
-              </label>
+              {renderStaticPageFields()}
 
-              {renderPayloadFields()}
-
-              <button
-                type="button"
-                disabled={saving}
-                className="admin-btn-primary"
-                style={{ width: "fit-content" }}
-                onClick={() => void handleSaveCurrent()}
-              >
-                {saving ? "Publishing..." : "Save & Publish Live"}
-              </button>
+              <div style={{ display: "flex", gap: 10, alignItems: "center", paddingTop: 6 }}>
+                <button
+                  type="button"
+                  disabled={saving}
+                  className="admin-btn-primary"
+                  onClick={() => void handleSaveCurrent()}
+                >
+                  {saving ? "Publishing..." : "Save & Publish Live"}
+                </button>
+                {isDirty ? (
+                  <span style={{ fontSize: 12, color: "var(--admin-ink-subtle)" }}>
+                    Remember to save your edits.
+                  </span>
+                ) : null}
+              </div>
             </div>
-          ) : null}
+          ) : (
+            <div className="admin-card" style={{ padding: 28, fontSize: 13, color: "var(--admin-ink-subtle)" }}>
+              Select a static page on the left or click <strong>+ Add Static Page</strong>.
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -264,56 +264,165 @@ const ARTICLE_DEFAULTS: Record<string, ContentArticleSectionViewModel> = {
   },
 };
 
+const BUILT_IN_RELATED_LINKS: Array<{ href: string; label: string }> = [
+  { href: "/about", label: "About & Contact" },
+  { href: "/silver-guide", label: "Silver Guide" },
+  { href: "/jewellery-care", label: "Jewellery Care" },
+  { href: "/policies/shipping", label: "Shipping & Delivery" },
+  { href: "/policies/returns", label: "Returns & Refunds" },
+  { href: "/policies/privacy", label: "Privacy Policy" },
+  { href: "/policies/terms", label: "Terms of Service" },
+];
+
+const BUILT_IN_POLICY_BLOCK_SLUGS = new Set([
+  "policy-shipping",
+  "policy-returns",
+  "policy-privacy",
+  "policy-terms",
+]);
+
+function buildDynamicRelatedLinks(
+  map: Map<string, CmsContentBlockDto>
+): Array<{ href: string; label: string }> {
+  const links = [...BUILT_IN_RELATED_LINKS];
+  for (const [key, b] of map.entries()) {
+    if (!key.startsWith("policy-") || BUILT_IN_POLICY_BLOCK_SLUGS.has(key)) {
+      continue;
+    }
+    const routeSlug = key.slice("policy-".length);
+    if (!routeSlug) continue;
+    links.push({
+      href: `/policies/${routeSlug}`,
+      label: b.title || routeSlug,
+    });
+  }
+  return links;
+}
+
+function parseArticleSubsections(
+  rawSections: unknown
+): ContentArticleSubsectionViewModel[] {
+  if (!Array.isArray(rawSections)) return [];
+  const parsed: ContentArticleSubsectionViewModel[] = [];
+  for (const item of rawSections) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const heading = typeof obj.heading === "string" ? obj.heading.trim() : "";
+    if (!heading) continue;
+    const paragraphs = Array.isArray(obj.paragraphs)
+      ? obj.paragraphs.filter(
+          (x): x is string => typeof x === "string" && x.trim().length > 0
+        )
+      : [];
+    const bullets = Array.isArray(obj.bullets)
+      ? obj.bullets.filter(
+          (x): x is string => typeof x === "string" && x.trim().length > 0
+        )
+      : undefined;
+    const rawImg =
+      typeof obj.imageSrc === "string" ? obj.imageSrc.trim() : "";
+    const resolvedImg = rawImg ? resolveMediaUrl(rawImg) : undefined;
+    const imageAlt =
+      typeof obj.imageAlt === "string" && obj.imageAlt.trim().length > 0
+        ? obj.imageAlt.trim()
+        : heading;
+    parsed.push({
+      heading,
+      paragraphs,
+      ...(bullets && bullets.length > 0 ? { bullets } : {}),
+      ...(resolvedImg ? { imageSrc: resolvedImg, imageAlt } : {}),
+    });
+  }
+  return parsed;
+}
+
 export async function getContentArticleBySlug(
   slug: string
 ): Promise<ContentArticleSectionViewModel | null> {
   const def = ARTICLE_DEFAULTS[slug];
-  if (!def) {
-    return null;
-  }
-
   const map = await fetchPublicContentMap();
   const block = map.get(slug);
+  const relatedLinks = buildDynamicRelatedLinks(map);
+
+  if (!def) {
+    if (!block) {
+      return null;
+    }
+    const p = block.payload ?? {};
+    const defaultEyebrow =
+      block.sectionType === "POLICY_PAGE"
+        ? "Policy"
+        : block.sectionType === "PURITY_GUIDE"
+          ? "Guide"
+          : "Information";
+    const bodyLines =
+      typeof p.body === "string"
+        ? p.body
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => line.length > 0)
+        : [];
+    const rawHeroImg =
+      typeof p.heroImageSrc === "string" ? p.heroImageSrc.trim() : "";
+    const heroImageSrc = rawHeroImg ? resolveMediaUrl(rawHeroImg) : undefined;
+    const heroImageAlt =
+      typeof p.heroImageAlt === "string" && p.heroImageAlt.trim().length > 0
+        ? p.heroImageAlt.trim()
+        : block.title;
+
+    return {
+      slug,
+      eyebrow: str(p.eyebrow, defaultEyebrow),
+      title: str(block.title, slug),
+      subtitle: str(p.subtitle, ""),
+      lastUpdated: str(p.lastUpdated, "December 2026"),
+      ...(heroImageSrc ? { heroImageSrc, heroImageAlt } : {}),
+      paragraphs: bodyLines,
+      sections: parseArticleSubsections(p.sections),
+      showContactCard:
+        typeof p.showContactCard === "boolean" ? p.showContactCard : true,
+      relatedLinks,
+    };
+  }
+
   if (!block) {
-    return def;
+    return {
+      ...def,
+      relatedLinks,
+    };
   }
 
   const p = block.payload ?? {};
-  const body = typeof p.body === "string" && p.body.trim().length > 0 ? p.body.trim() : null;
-  const rawSections = Array.isArray(p.sections) ? p.sections : null;
-
-  let sections: ContentArticleSubsectionViewModel[] = def.sections;
-  if (rawSections && rawSections.length > 0) {
-    const parsed: ContentArticleSubsectionViewModel[] = [];
-    for (const item of rawSections) {
-      if (!item || typeof item !== "object") continue;
-      const obj = item as Record<string, unknown>;
-      const heading = typeof obj.heading === "string" ? obj.heading.trim() : "";
-      if (!heading) continue;
-      const paragraphs = Array.isArray(obj.paragraphs)
-        ? obj.paragraphs.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-        : [];
-      const bullets = Array.isArray(obj.bullets)
-        ? obj.bullets.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-        : undefined;
-      parsed.push({
-        heading,
-        paragraphs,
-        ...(bullets && bullets.length > 0 ? { bullets } : {}),
-      });
-    }
-    if (parsed.length > 0) {
-      sections = parsed;
-    }
-  }
+  const bodyLines =
+    typeof p.body === "string"
+      ? p.body
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0)
+      : [];
+  const parsedSections = parseArticleSubsections(p.sections);
+  const rawHeroImg =
+    typeof p.heroImageSrc === "string" ? p.heroImageSrc.trim() : "";
+  const heroImageSrc = rawHeroImg ? resolveMediaUrl(rawHeroImg) : undefined;
+  const heroImageAlt =
+    typeof p.heroImageAlt === "string" && p.heroImageAlt.trim().length > 0
+      ? p.heroImageAlt.trim()
+      : str(block.title, def.title);
 
   return {
     ...def,
+    eyebrow: str(p.eyebrow, def.eyebrow),
     title: str(block.title, def.title),
     subtitle: str(p.subtitle, def.subtitle),
     lastUpdated: str(p.lastUpdated, def.lastUpdated),
-    paragraphs: body ? [body] : def.paragraphs,
-    sections,
+    ...(heroImageSrc ? { heroImageSrc, heroImageAlt } : {}),
+    paragraphs: bodyLines.length > 0 ? bodyLines : def.paragraphs,
+    sections: parsedSections.length > 0 ? parsedSections : def.sections,
+    showContactCard:
+      typeof p.showContactCard === "boolean"
+        ? p.showContactCard
+        : def.showContactCard,
+    relatedLinks,
   };
 }
 

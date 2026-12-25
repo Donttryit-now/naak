@@ -12,19 +12,33 @@ const POLICY_SLUGS: Record<string, string> = {
   terms: "policy-terms",
 };
 
+const VALID_SLUG_RE = /^[a-z0-9-]+$/;
+
 interface PolicyPageProps {
   params: Promise<{ slug: string }>;
+}
+
+async function resolvePolicyArticle(slug: string) {
+  if (!VALID_SLUG_RE.test(slug)) {
+    return null;
+  }
+  const primarySlug =
+    POLICY_SLUGS[slug] ?? (slug.startsWith("policy-") ? slug : `policy-${slug}`);
+  const article = await getContentArticleBySlug(primarySlug);
+  if (article) {
+    return article;
+  }
+  if (primarySlug !== slug) {
+    return getContentArticleBySlug(slug);
+  }
+  return null;
 }
 
 export async function generateMetadata({
   params,
 }: PolicyPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const cmsSlug = POLICY_SLUGS[slug];
-  if (!cmsSlug) {
-    return { title: "Policy Not Found | Shri Gaajanmaa Silver" };
-  }
-  const article = await getContentArticleBySlug(cmsSlug);
+  const article = await resolvePolicyArticle(slug);
   if (!article) {
     return { title: "Policy Not Found | Shri Gaajanmaa Silver" };
   }
@@ -36,11 +50,7 @@ export async function generateMetadata({
 
 export default async function PolicyPage({ params }: PolicyPageProps) {
   const { slug } = await params;
-  const cmsSlug = POLICY_SLUGS[slug];
-  if (!cmsSlug) {
-    notFound();
-  }
-  const article = await getContentArticleBySlug(cmsSlug);
+  const article = await resolvePolicyArticle(slug);
   if (!article) {
     notFound();
   }

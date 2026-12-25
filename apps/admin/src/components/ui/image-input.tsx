@@ -221,6 +221,26 @@ export function ImageInput({
           >
             {uploading ? "Uploading..." : "Upload from Device"}
           </button>
+          {value.trim().length > 0 && !disabled && !uploading ? (
+            <button
+              type="button"
+              className="admin-btn-secondary"
+              onClick={() => {
+                setUploadErr("");
+                onChange("");
+              }}
+              style={{
+                height: compact ? 32 : 36,
+                padding: compact ? "0 9px" : "0 10px",
+                fontSize: compact ? 11.5 : 12,
+                color: "var(--admin-danger-ink)",
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
+            >
+              Clear
+            </button>
+          ) : null}
         </div>
       </div>
 

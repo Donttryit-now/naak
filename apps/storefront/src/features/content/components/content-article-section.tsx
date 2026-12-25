@@ -17,6 +17,7 @@ const RELATED_LINKS = [
 ] as const;
 
 export function ContentArticleSection({ article }: ContentArticleSectionProps) {
+  const relatedLinks = article.relatedLinks ?? RELATED_LINKS;
   return (
     <article className={styles.wrapper}>
       <div className={styles.inner}>
@@ -26,6 +27,17 @@ export function ContentArticleSection({ article }: ContentArticleSectionProps) {
           <p className={styles.subtitle}>{article.subtitle}</p>
           <p className={styles.updated}>Last updated: {article.lastUpdated}</p>
         </header>
+
+        {article.heroImageSrc ? (
+          <figure className={styles.heroFigure}>
+            <img
+              src={article.heroImageSrc}
+              alt={article.heroImageAlt ?? article.title}
+              className={styles.heroImage}
+              fetchPriority="high"
+            />
+          </figure>
+        ) : null}
 
         <div className={styles.body}>
           {article.paragraphs.length > 0 ? (
@@ -67,6 +79,16 @@ export function ContentArticleSection({ article }: ContentArticleSectionProps) {
                     </li>
                   ))}
                 </ul>
+              ) : null}
+              {section.imageSrc ? (
+                <figure className={styles.sectionFigure}>
+                  <img
+                    src={section.imageSrc}
+                    alt={section.imageAlt ?? section.heading}
+                    loading="lazy"
+                    className={styles.sectionImage}
+                  />
+                </figure>
               ) : null}
             </section>
           ))}
@@ -141,7 +163,7 @@ export function ContentArticleSection({ article }: ContentArticleSectionProps) {
         ) : null}
 
         <nav className={styles.relatedNav} aria-label="Information pages">
-          {RELATED_LINKS.map((item) => (
+          {relatedLinks.map((item) => (
             <Link key={item.href} href={item.href} className={styles.relatedLink}>
               {item.label}
             </Link>

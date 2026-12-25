@@ -36,6 +36,13 @@ export interface ContentArticleSubsectionViewModel {
   heading: string;
   paragraphs: string[];
   bullets?: string[];
+  imageSrc?: string;
+  imageAlt?: string;
+}
+
+export interface ContentArticleRelatedLink {
+  href: string;
+  label: string;
 }
 
 export interface ContentArticleSectionViewModel {
@@ -44,9 +51,12 @@ export interface ContentArticleSectionViewModel {
   title: string;
   subtitle: string;
   lastUpdated: string;
+  heroImageSrc?: string;
+  heroImageAlt?: string;
   paragraphs: string[];
   sections: ContentArticleSubsectionViewModel[];
   showContactCard?: boolean;
+  relatedLinks?: ContentArticleRelatedLink[];
 }
 
 export interface AnnouncementBarViewModel {
