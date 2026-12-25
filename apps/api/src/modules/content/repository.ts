@@ -17,7 +17,7 @@ export async function listPublishedCmsBlocks(
     .from(cmsContentBlocks)
     .where(and(...conditions))
     .orderBy(asc(cmsContentBlocks.id))
-    .limit(50);
+    .limit(100);
 }
 
 export async function findPublishedCmsBlockBySlug(

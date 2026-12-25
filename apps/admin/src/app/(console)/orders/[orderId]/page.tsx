@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DataTable } from "../../../../components/data-grid/data-table";
+import { ImageInput } from "../../../../components/ui/image-input";
 import { InfoBar, InfoTip } from "../../../../components/ui/info-bar";
 import { formatInrPaise, formatWeightMg } from "../../../../lib/config/api";
 
@@ -354,14 +355,20 @@ export default function AdminOrderDetailPage() {
               {shipment.awb_number ? ` · AWB: ${shipment.awb_number}` : ""}
               {shipment.dispatch_proof_r2_key ? ` · Proof: ${shipment.dispatch_proof_r2_key}` : ""}
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <input
-                placeholder="dispatch/seal-proof-key.jpg"
-                value={proofKey}
-                onChange={(e) => setProofKey(e.target.value)}
-                className="admin-input"
-                style={{ minWidth: 260 }}
-              />
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+              <div style={{ flex: "1 1 320px", minWidth: 260 }}>
+                <ImageInput
+                  compact
+                  label="Dispatch Seal Proof (Path or Upload Photo)"
+                  value={proofKey}
+                  purpose="DISPATCH_PROOF"
+                  placeholder="dispatch/seal-proof-key.jpg or upload photo"
+                  onChange={setProofKey}
+                  onUploaded={() =>
+                    setMsg("Dispatch proof uploaded to R2. Click '2. Attach Dispatch Proof' to link it.")
+                  }
+                />
+              </div>
               <button type="button" disabled={busy} className="admin-btn-outline" onClick={() => void attachProof(shipment.id)}>
                 2. Attach Dispatch Proof
               </button>

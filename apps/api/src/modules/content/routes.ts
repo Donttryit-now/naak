@@ -166,4 +166,53 @@ export function registerContentRoutes(app: OpenAPIHono<AppEnv>): void {
       updatedAt: new Date(nowMs).toISOString()
     }, 200);
   });
+
+  app.delete("/v1/admin/content/blocks/:slug", async (c) => {
+    const staff = c.get("authStaff")!;
+    const slug = c.req.param("slug");
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      throw new AppError(400, "VALIDATION_ERROR", "Invalid content block slug");
+    }
+
+    const existing = await c.env.DB_CORE.prepare(
+      `SELECT id, slug, section_type, title FROM cms_content_blocks WHERE slug = ? LIMIT 1`
+    )
+      .bind(slug)
+      .first<{ id: string; slug: string; section_type: string; title: string }>();
+
+    if (!existing) {
+      throw new AppError(404, "NOT_FOUND", "Content block was not found");
+    }
+
+    await c.env.DB_CORE.prepare(
+      `DELETE FROM cms_content_blocks WHERE slug = ?`
+    )
+      .bind(slug)
+      .run();
+
+    const nowMs = Date.now();
+    await appendAuditLog(c.env.DB_OPS_AUDIT, {
+      actorType: "STAFF",
+      actorId: staff.staffId,
+      action: "CMS_BLOCK_DELETED",
+      entityType: "cms_content_blocks",
+      entityId: slug,
+      before: {
+        slug: existing.slug,
+        sectionType: existing.section_type,
+        title: existing.title
+      },
+      requestId: c.get("requestId"),
+      nowMs
+    });
+
+    await purgeEdgeAndNotifyStorefront({
+      env: c.env,
+      namespaces: ["content"],
+      revalidate: { tags: ["content"], paths: ["/"] },
+      nowMs
+    });
+
+    return c.json({ deleted: true, slug }, 200);
+  });
 }

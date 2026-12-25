@@ -5,24 +5,32 @@ import styles from "./editorial-showcase-section.module.css";
 
 interface ShopByOccasionSectionProps {
   data: ShopByOccasionViewModel | null;
+  sectionId?: string;
 }
 
-export function ShopByOccasionSection({ data }: ShopByOccasionSectionProps) {
+export function ShopByOccasionSection({
+  data,
+  sectionId = "shop-by-occasion",
+}: ShopByOccasionSectionProps) {
   if (!data || data.items.length === 0) {
     return null;
   }
 
+  const headingId = `${sectionId}-heading`;
+
   return (
     <section
-      id="shop-by-occasion"
+      id={sectionId}
       className={styles.section}
-      aria-labelledby="shop-by-occasion-heading"
+      aria-labelledby={headingId}
     >
       <div className={styles.header}>
-        <h2 id="shop-by-occasion-heading" className={styles.heading}>
+        <h2 id={headingId} className={styles.heading}>
           {data.heading}
         </h2>
-        <p className={styles.description}>{data.description}</p>
+        {data.description ? (
+          <p className={styles.description}>{data.description}</p>
+        ) : null}
       </div>
 
       <div className={styles.grid}>

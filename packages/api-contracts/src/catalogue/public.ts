@@ -70,7 +70,9 @@ export const ProductCardSchema = z.strictObject({
   thumbnailR2Key: z.string().nullable(),
   indicativePrice: WireMoneySchema,
   rateSnapshotId: z.string(),
-  publishedAt: z.string().datetime()
+  publishedAt: z.string().datetime(),
+  genders: z.array(z.string()).optional(),
+  occasions: z.array(z.string()).optional()
 });
 
 export type ProductCard = z.infer<typeof ProductCardSchema>;
@@ -88,7 +90,7 @@ export const ProductMediaItemSchema = z.strictObject({
   r2Key400w: z.string(),
   r2Key800w: z.string(),
   r2Key1800w: z.string(),
-  mimeType: z.enum(["image/webp", "image/avif", "image/jpeg", "video/mp4"]),
+  mimeType: z.enum(["image/webp", "image/avif", "image/jpeg", "image/png", "video/mp4"]),
   altText: z.string(),
   blurDataUrl: z.string(),
   widthPx: z.number().int().positive(),

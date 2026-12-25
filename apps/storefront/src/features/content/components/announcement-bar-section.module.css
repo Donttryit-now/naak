@@ -1,0 +1,27 @@
+.bar {
+  width: 100%;
+  background-color: var(--color-text-primary);
+  color: var(--color-text-inverse);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 9px 16px;
+}
+
+.link {
+  color: var(--color-text-inverse);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link:focus-visible {
+  outline: var(--focus-outline-width) solid var(--color-text-inverse);
+  outline-offset: var(--focus-outline-offset);
+}

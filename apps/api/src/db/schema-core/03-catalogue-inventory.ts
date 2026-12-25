@@ -15,6 +15,7 @@ export type AllowedMediaMime =
   | "image/webp"
   | "image/avif"
   | "image/jpeg"
+  | "image/png"
   | "video/mp4";
 export type PieceStatus =
   | "available"

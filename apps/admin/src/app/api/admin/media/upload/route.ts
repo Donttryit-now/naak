@@ -3,7 +3,14 @@ import { adminServerFetch } from "@/lib/config/api";
 import { adminBffErrorResponse } from "@/lib/server/auth/bff";
 import { verifySession } from "@/lib/server/auth/session";
 
-const ALLOWED_TYPES = new Set(["image/jpeg", "image/webp", "image/avif"]);
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+const ALLOWED_PURPOSES = new Set([
+  "PRODUCT_MEDIA",
+  "COLLECTION_HERO",
+  "HALLMARK_CERT",
+  "DISPATCH_PROOF",
+  "RETURN_UNBOXING",
+]);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
@@ -29,7 +36,7 @@ export async function POST(req: NextRequest) {
         {
           error: {
             code: "VALIDATION_ERROR",
-            message: "Only JPEG, WebP, and AVIF images are supported.",
+            message: "Only JPEG, PNG, WebP, and AVIF images are supported.",
           },
         },
         { status: 400 }
@@ -47,10 +54,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const purpose =
-      req.nextUrl.searchParams.get("purpose") === "COLLECTION_HERO"
-        ? "COLLECTION_HERO"
-        : "PRODUCT_MEDIA";
+    const rawPurpose = req.nextUrl.searchParams.get("purpose") ?? "PRODUCT_MEDIA";
+    const purpose = ALLOWED_PURPOSES.has(rawPurpose) ? rawPurpose : "PRODUCT_MEDIA";
     const buffer = await file.arrayBuffer();
 
     const upstream = await adminServerFetch(

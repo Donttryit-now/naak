@@ -42,7 +42,7 @@ export async function refreshProductCardSummary(
       `SELECT r2_key_400w
        FROM product_media
        WHERE product_id = ?
-       ORDER BY sort_order ASC, id ASC
+       ORDER BY sort_order ASC, created_at_ms DESC, id ASC
        LIMIT 1`
     )
     .bind(productId)

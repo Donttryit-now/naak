@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DataTable } from "../../../components/data-grid/data-table";
+import { ImageInput } from "../../../components/ui/image-input";
 import { InfoBar } from "../../../components/ui/info-bar";
 import { formatWeightMg } from "../../../lib/config/api";
 
@@ -53,6 +54,7 @@ export default function AdminHallmarkRecordsPage() {
   const [huidCode, setHuidCode] = useState("");
   const [assayCentre, setAssayCentre] = useState("BIS Bengaluru Assay Centre");
   const [licenceNo, setLicenceNo] = useState("CM/L-9250001");
+  const [certKey, setCertKey] = useState("");
 
   async function load() {
     const res = await fetch("/admin/api/admin/inventory/overview", { cache: "no-store" });
@@ -111,13 +113,14 @@ export default function AdminHallmarkRecordsPage() {
         bisLicenceNo: licenceNo.trim(),
         certifiedPurity: p?.purity ?? "925",
         hallmarkedAtIso: new Date().toISOString(),
-        certificateR2Key: null,
+        certificateR2Key: certKey.trim() || null,
       }),
     });
     const b = (await res.json()) as { error?: { message?: string } };
     if (!res.ok) { setErr(b.error?.message ?? "Failed to attach HUID hallmark."); return; }
     setMsg(`BIS HUID ${huidCode.toUpperCase()} linked.`);
     setHuidCode("");
+    setCertKey("");
     await load();
   }
 
@@ -152,14 +155,27 @@ export default function AdminHallmarkRecordsPage() {
         <button type="submit" className="admin-btn-primary">Register Piece</button>
       </form>
 
-      <form onSubmit={(e) => void attachHallmark(e)} className="admin-card" style={{ padding: 20, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
-        <select value={pieceId} onChange={(e) => setPieceId(e.target.value)} className="admin-input">
-          {pieces.map((p) => <option key={p.id} value={p.id}>{p.barcode_tag} — {p.product_title}</option>)}
-        </select>
-        <input required placeholder="6-char HUID (e.g. AB12CD)" value={huidCode} onChange={(e) => setHuidCode(e.target.value)} className="admin-input" />
-        <input required placeholder="Assay Centre Name" value={assayCentre} onChange={(e) => setAssayCentre(e.target.value)} className="admin-input" />
-        <input required placeholder="BIS Licence No." value={licenceNo} onChange={(e) => setLicenceNo(e.target.value)} className="admin-input" />
-        <button type="submit" className="admin-btn-primary">Attach HUID</button>
+      <form onSubmit={(e) => void attachHallmark(e)} className="admin-card" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
+          <select value={pieceId} onChange={(e) => setPieceId(e.target.value)} className="admin-input">
+            {pieces.map((p) => <option key={p.id} value={p.id}>{p.barcode_tag} — {p.product_title}</option>)}
+          </select>
+          <input required placeholder="6-char HUID (e.g. AB12CD)" value={huidCode} onChange={(e) => setHuidCode(e.target.value)} className="admin-input" />
+          <input required placeholder="Assay Centre Name" value={assayCentre} onChange={(e) => setAssayCentre(e.target.value)} className="admin-input" />
+          <input required placeholder="BIS Licence No." value={licenceNo} onChange={(e) => setLicenceNo(e.target.value)} className="admin-input" />
+          <button type="submit" className="admin-btn-primary">Attach HUID</button>
+        </div>
+        <ImageInput
+          compact
+          label="Hallmark Certificate Image (optional — Path or Upload from Device)"
+          value={certKey}
+          purpose="HALLMARK_CERT"
+          placeholder="hallmarks/cert-key.jpg or upload image"
+          onChange={setCertKey}
+          onUploaded={() =>
+            setMsg("Hallmark certificate uploaded to R2. Click 'Attach HUID' to link it.")
+          }
+        />
       </form>
 
       <DataTable

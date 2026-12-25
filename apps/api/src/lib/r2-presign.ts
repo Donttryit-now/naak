@@ -17,6 +17,7 @@ const EXTENSION_BY_MIME: Readonly<Record<AllowedUploadMime, string>> = {
   "image/webp": "webp",
   "image/avif": "avif",
   "image/jpeg": "jpg",
+  "image/png": "png",
   "video/mp4": "mp4"
 };
 

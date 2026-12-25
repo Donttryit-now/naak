@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DataTable } from "../../../components/data-grid/data-table";
+import { ImageInput } from "../../../components/ui/image-input";
 import { InfoBar } from "../../../components/ui/info-bar";
 
 interface ReturnRow {
@@ -119,20 +120,24 @@ export default function AdminReturnsPage() {
       {msg ? <p style={{ margin: 0, color: "var(--admin-success-ink)", fontSize: 13 }}>{msg}</p> : null}
       {err ? <p role="alert" style={{ margin: 0, color: "var(--admin-danger-ink)", fontSize: 13 }}>{err}</p> : null}
 
-      <div className="admin-card" style={{ padding: 16, display: "flex", flexWrap: "wrap", gap: 10 }}>
-        <input
-          placeholder="Optional unboxing video R2 key"
+      <div className="admin-card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+        <ImageInput
+          compact
+          label="Unboxing Proof (Path/R2 key for video or upload photo from device)"
           value={unboxingKey}
-          onChange={(e) => setUnboxingKey(e.target.value)}
-          className="admin-input"
-          style={{ flex: "1 1 240px" }}
+          purpose="RETURN_UNBOXING"
+          placeholder="returns/unboxing-proof.jpg or .mp4"
+          onChange={setUnboxingKey}
+          onUploaded={() =>
+            setMsg("Unboxing proof uploaded to R2. Click 'Quarantine' on a return row to attach it.")
+          }
         />
         <input
           placeholder="QC notes (purity/weight check)"
           value={qcNotes}
           onChange={(e) => setQcNotes(e.target.value)}
           className="admin-input"
-          style={{ flex: "1 1 240px" }}
+          style={{ maxWidth: 480 }}
         />
       </div>
 

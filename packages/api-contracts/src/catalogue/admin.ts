@@ -13,6 +13,7 @@ export const AllowedUploadMimeSchema = z.enum([
   "image/webp",
   "image/avif",
   "image/jpeg",
+  "image/png",
   "video/mp4"
 ]);
 
@@ -38,8 +39,8 @@ export const RequestMediaUploadUrlSchema = z
       .min(1)
       .max(180)
       .regex(
-        /\.(webp|avif|jpg|jpeg|mp4)$/i,
-        "Only .webp, .avif, .jpg/.jpeg, and .mp4 filenames are permitted"
+        /\.(webp|avif|jpg|jpeg|png|mp4)$/i,
+        "Only .webp, .avif, .jpg/.jpeg, .png, and .mp4 filenames are permitted"
       ),
     contentLengthBytes: z
       .number()
@@ -168,6 +169,11 @@ export const UpdateAdminProductRequestSchema = z.strictObject({
   title: z.string().min(2).max(160).optional(),
   subtitle: z.string().min(1).max(200).nullable().optional(),
   description: z.string().min(4).max(4000).optional(),
+  categoryId: z.string().min(1).max(96).optional(),
+  primaryCollectionId: z.string().min(1).max(96).nullable().optional(),
+  hsnCode: z.string().regex(/^[0-9]{4,8}$/).optional(),
+  purity: SilverPuritySchema.optional(),
+  referenceWeight: WireWeightBreakdownSchema.optional(),
   makingChargeMode: MakingChargeModeSchema.optional(),
   makingChargeValue: z.number().int().nonnegative().optional(),
   stoneChargePaise: z.number().int().nonnegative().optional(),

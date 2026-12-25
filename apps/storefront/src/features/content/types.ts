@@ -48,3 +48,61 @@ export interface ContentArticleSectionViewModel {
   sections: ContentArticleSubsectionViewModel[];
   showContactCard?: boolean;
 }
+
+export interface AnnouncementBarViewModel {
+  text: string;
+  href?: string;
+}
+
+export type HomeSectionKind =
+  | "hero"
+  | "categories"
+  | "product-shelf"
+  | "editorial-split"
+  | "gender"
+  | "occasion"
+  | "feature-banner"
+  | "showcase-grid";
+
+export type HomeProductShelfKey = "bestSellers" | "newArrivals" | "explore";
+
+export interface HomeLayoutSectionEntry {
+  id: string;
+  kind: HomeSectionKind;
+  slug: string;
+  label: string;
+  visible: boolean;
+  shelfKey?: HomeProductShelfKey;
+}
+
+export interface SiteHeaderConfig {
+  searchPlaceholder: string;
+  showSearch: boolean;
+  showAccount: boolean;
+  showWishlist: boolean;
+  showCart: boolean;
+}
+
+export interface SiteFooterLink {
+  label: string;
+  href: string;
+}
+
+export interface SiteFooterColumn {
+  id: string;
+  heading: string;
+  links: SiteFooterLink[];
+}
+
+export interface SiteFooterConfig {
+  brandName: string;
+  brandNote: string;
+  legalText: string;
+  purityText: string;
+  columns: SiteFooterColumn[];
+}
+
+export interface SiteChromeViewModel {
+  header: SiteHeaderConfig;
+  footer: SiteFooterConfig;
+}

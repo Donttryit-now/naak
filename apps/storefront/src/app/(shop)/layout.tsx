@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 import { ScrollToTop, SiteFooter, SiteHeader } from "../../components/layout";
+import { getSiteChromeContent } from "../../features/content/server";
 
-export default function ShopLayout({ children }: { children: ReactNode }) {
+export default async function ShopLayout({ children }: { children: ReactNode }) {
+  const chrome = await getSiteChromeContent();
   return (
     <>
       <ScrollToTop />
-      <SiteHeader />
+      <SiteHeader config={chrome.header} />
       <main id="main-content">{children}</main>
-      <SiteFooter />
+      <SiteFooter config={chrome.footer} />
     </>
   );
 }

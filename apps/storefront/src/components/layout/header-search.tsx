@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import { SearchIcon } from "./header-icons";
 import styles from "./site-header.module.css";
 
-export function HeaderSearch() {
+export function HeaderSearch({
+  placeholder = "Search Products...",
+}: {
+  placeholder?: string;
+}) {
   const inputId = useId();
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -57,7 +61,7 @@ export function HeaderSearch() {
           role="combobox"
           aria-expanded={isFocused}
           autoComplete="off"
-          placeholder="Search Products..."
+          placeholder={placeholder}
           value={query}
           suppressHydrationWarning
           onChange={(event) => setQuery(event.target.value)}

@@ -36,7 +36,7 @@ function parseCardSummary(rawJson: string): CardSummaryBlob {
   }
 }
 
-function parseJewelleryAttributes(rawJson: string): JewelleryAttributes {
+export function parseJewelleryAttributes(rawJson: string): JewelleryAttributes {
   try {
     const parsed: unknown = JSON.parse(rawJson);
     const result = JewelleryAttributesSchema.safeParse(parsed);
@@ -44,6 +44,55 @@ function parseJewelleryAttributes(rawJson: string): JewelleryAttributes {
   } catch {
     return {};
   }
+}
+
+const KNOWN_GENDER_SLUGS = new Set(["women", "men", "kids"]);
+
+const OCCASION_ALIAS_MAP: Readonly<Record<string, string>> = {
+  wedding: "marriages",
+  weddings: "marriages",
+  marriage: "marriages",
+  marriages: "marriages",
+  festive: "festivals",
+  festival: "festivals",
+  festivals: "festivals",
+  housewarming: "housewarming"
+};
+
+/**
+ * Extracts normalized lowercase gender (`women | men | kids`) and occasion
+ * (`marriages | housewarming | festivals | ...`) slugs from product attributes,
+ * seamlessly supporting legacy seeded records where genders lived inside `occasion`.
+ */
+export function extractNormalizedGendersAndOccasions(
+  attrs: JewelleryAttributes
+): { genders: string[]; occasions: string[] } {
+  const genderSet = new Set<string>();
+  const occasionSet = new Set<string>();
+
+  if (Array.isArray(attrs.gender)) {
+    for (const raw of attrs.gender) {
+      const slug = raw.trim().toLowerCase();
+      if (KNOWN_GENDER_SLUGS.has(slug)) genderSet.add(slug);
+    }
+  }
+
+  if (Array.isArray(attrs.occasion)) {
+    for (const raw of attrs.occasion) {
+      const slug = raw.trim().toLowerCase();
+      if (!slug) continue;
+      if (KNOWN_GENDER_SLUGS.has(slug)) {
+        genderSet.add(slug);
+      } else {
+        occasionSet.add(OCCASION_ALIAS_MAP[slug] ?? slug);
+      }
+    }
+  }
+
+  return {
+    genders: [...genderSet],
+    occasions: [...occasionSet]
+  };
 }
 
 /**
@@ -112,6 +161,7 @@ export function mapProductCard(
     readonly makingChargeValue: number;
     readonly stoneChargePaise: number;
     readonly referenceNetWeightMg: number;
+    readonly customAttributesJson?: string;
     readonly cardSummaryJson: string;
     readonly publishedAtMs: number | null;
   },
@@ -120,6 +170,10 @@ export function mapProductCard(
   gstTotalBps: number
 ): ProductCard {
   const summary = parseCardSummary(row.cardSummaryJson);
+  const attrs = row.customAttributesJson
+    ? parseJewelleryAttributes(row.customAttributesJson)
+    : {};
+  const { genders, occasions } = extractNormalizedGendersAndOccasions(attrs);
   const netWeightMg =
     typeof summary.netWeightMg === "number" &&
     Number.isSafeInteger(summary.netWeightMg) &&
@@ -150,7 +204,9 @@ export function mapProductCard(
     thumbnailR2Key: summary.thumbnailR2Key ?? null,
     indicativePrice: { amountMinor: indicativePaise, currency: "INR" },
     rateSnapshotId,
-    publishedAt: new Date(row.publishedAtMs ?? 0).toISOString()
+    publishedAt: new Date(row.publishedAtMs ?? 0).toISOString(),
+    ...(genders.length > 0 ? { genders } : {}),
+    ...(occasions.length > 0 ? { occasions } : {})
   };
 }
 

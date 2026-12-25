@@ -10,3 +10,13 @@ export async function PATCH(
     method: "PATCH",
   });
 }
+
+export async function DELETE(
+  req: NextRequest,
+  ctx: { params: Promise<{ categoryId: string }> }
+) {
+  const { categoryId } = await ctx.params;
+  return adminApiProxy(req, `/v1/admin/catalogue/categories/${encodeURIComponent(categoryId)}`, {
+    method: "DELETE",
+  });
+}

@@ -74,7 +74,11 @@ export interface CategoryPageSiblingViewModel {
 export interface CategoryPageViewModel {
   slug: string;
   title: string;
+  kind?: "category" | "collection";
   audienceLabel?: string;
+  description?: string | null;
+  heroImageSrc?: string | null;
+  returnPolicyNote?: string | null;
   productCount: number;
   products: BestSellerProductViewModel[];
   siblingCategories: CategoryPageSiblingViewModel[];

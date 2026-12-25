@@ -21,7 +21,7 @@ export function ShopByCategorySection({ data }: ShopByCategorySectionProps) {
         </h2>
       </div>
 
-      <CategoryShowcase categories={data.categories.slice(0, 3)} />
+      <CategoryShowcase categories={data.categories} />
     </section>
   );
 }

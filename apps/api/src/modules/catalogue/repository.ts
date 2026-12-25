@@ -78,6 +78,7 @@ export async function listActiveProductsKeyset(
       makingChargeValue: products.makingChargeValue,
       stoneChargePaise: products.stoneChargePaise,
       referenceNetWeightMg: products.referenceNetWeightMg,
+      customAttributesJson: products.customAttributesJson,
       cardSummaryJson: products.cardSummaryJson,
       publishedAtMs: products.publishedAtMs
     })
@@ -135,5 +136,9 @@ export async function listMediaForProduct(
     .select()
     .from(productMedia)
     .where(eq(productMedia.productId, productId))
-    .orderBy(asc(productMedia.sortOrder));
+    .orderBy(
+      asc(productMedia.sortOrder),
+      desc(productMedia.createdAtMs),
+      asc(productMedia.id)
+    );
 }

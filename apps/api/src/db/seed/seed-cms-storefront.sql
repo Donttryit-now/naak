@@ -34,11 +34,20 @@ INSERT OR IGNORE INTO cms_content_blocks (
   1767225600000
 ),
 (
+  'cms_home_layout',
+  'home-layout',
+  'EDITORIAL_STORY',
+  'Homepage Layout & Section Order',
+  '{"sections":[{"id":"sec-hero","kind":"hero","slug":"home-hero","label":"Hero Banner","visible":true},{"id":"sec-categories","kind":"categories","slug":"home-categories","label":"Shop by Category","visible":true},{"id":"sec-best-sellers","kind":"product-shelf","slug":"home-merchandising","shelfKey":"bestSellers","label":"Best Sellers","visible":true},{"id":"sec-editorial-split","kind":"editorial-split","slug":"home-editorial-split","label":"Editorial Split Showcase","visible":true},{"id":"sec-new-arrivals","kind":"product-shelf","slug":"home-merchandising","shelfKey":"newArrivals","label":"New Arrivals","visible":true},{"id":"sec-gender","kind":"gender","slug":"home-gender","label":"Shop by Gender","visible":true},{"id":"sec-occasion","kind":"occasion","slug":"home-occasion","label":"Shop by Occasion","visible":true},{"id":"sec-explore","kind":"product-shelf","slug":"home-merchandising","shelfKey":"explore","label":"Explore Collection","visible":true}]}',
+  1,
+  1767225600000
+),
+(
   'cms_home_categories',
   'home-categories',
   'EDITORIAL_STORY',
   'Shop by Category',
-  '{"heading":"SHOP BY CATEGORY","items":[{"id":"cat-jewellery","slug":"jewellery","label":"JEWELLERY","imageSrc":"/images/categories/jewellery.jpg","href":"/categories/jewellery"},{"id":"cat-pooja","slug":"pooja","label":"POOJA","imageSrc":"/images/categories/pooja.jpg","href":"/categories/pooja"},{"id":"cat-dining","slug":"dining","label":"DINING","imageSrc":"/images/categories/dining.jpg","href":"/categories/dining"}]}',
+  '{"heading":"SHOP BY CATEGORY","items":[{"id":"cat-jewellery","slug":"jewellery","label":"JEWELLERY","imageSrc":"/images/categories/jewellery.jpg","imageAlt":"925 sterling silver jewellery","href":"/categories/jewellery","subcategories":[{"id":"sub-chains","label":"Chains","href":"/categories/chains","imageSrc":"/images/categories/chains.jpg","imageAlt":"925 sterling silver chains"},{"id":"sub-bangles","label":"Bangles","href":"/categories/bracelets","imageSrc":"/images/categories/bangles.jpg","imageAlt":"925 sterling silver bangles"},{"id":"sub-foot-chains","label":"Foot Chains","href":"/categories/anklets","imageSrc":"/images/categories/foot-chains.jpg","imageAlt":"925 sterling silver foot chains and anklets"},{"id":"sub-rings","label":"Rings","href":"/categories/rings","imageSrc":"/images/categories/statement-rings.jpg","imageAlt":"925 sterling silver rings"}]},{"id":"cat-pooja","slug":"pooja","label":"POOJA","imageSrc":"/images/categories/pooja.jpg","imageAlt":"925 pure silver pooja essentials","href":"/categories/pooja","subcategories":[{"id":"sub-silver-diya","label":"Silver Diya","href":"/categories/pooja","imageSrc":"/images/categories/pooja.jpg","imageAlt":"925 pure silver diya"},{"id":"sub-silver-kalash","label":"Silver Kalash","href":"/categories/pooja","imageSrc":"/images/categories/pooja.jpg","imageAlt":"925 pure silver kalash"},{"id":"sub-pooja-thali","label":"Pooja Thali","href":"/categories/pooja","imageSrc":"/images/categories/pooja.jpg","imageAlt":"925 pure silver pooja thali"},{"id":"sub-silver-idols","label":"Silver Idols","href":"/categories/pooja","imageSrc":"/images/categories/pooja.jpg","imageAlt":"925 pure silver idols"}]},{"id":"cat-dining","slug":"dining","label":"DINING","imageSrc":"/images/categories/dining.jpg","imageAlt":"925 pure silver dining and tableware","href":"/categories/dining","subcategories":[{"id":"sub-silver-bowls","label":"Silver Bowls","href":"/categories/dining","imageSrc":"/images/categories/dining.jpg","imageAlt":"925 pure silver bowls"},{"id":"sub-silver-glasses","label":"Silver Glasses","href":"/categories/dining","imageSrc":"/images/categories/dining.jpg","imageAlt":"925 pure silver glasses"},{"id":"sub-serving-spoons","label":"Serving Spoons","href":"/categories/dining","imageSrc":"/images/categories/dining.jpg","imageAlt":"925 pure silver serving spoons"},{"id":"sub-dinner-thali","label":"Dinner Thali","href":"/categories/dining","imageSrc":"/images/categories/dining.jpg","imageAlt":"925 pure silver dinner thali"}]}]}',
   1,
   1767225600000
 ),
@@ -129,6 +138,24 @@ INSERT OR IGNORE INTO cms_content_blocks (
   'POLICY_PAGE',
   'Terms of Service',
   '{"subtitle":"Terms governing purchases, live-rate silver pricing, hallmarking, and jurisdiction for Shri Gaajanmaa Silver.","lastUpdated":"December 2026","body":"By accessing or placing an order on https://shrigaajanmaasilver.com, you agree to these Terms of Service with Shri Gaajanmaa Silver (# 10-168, Beside Kumar Shirts, Main Road, Gopalapatnam, Visakhapatnam - 530027, Andhra Pradesh, India).","sections":[{"heading":"Products, Weights & Live Silver Pricing","paragraphs":["All product prices are displayed in Indian Rupees (INR) inclusive of applicable taxes where indicated. Jewellery and silverware weights may have minor artisanal variance inherent to handcrafted silver; final billing and GST tax invoices (3% GST, HSN 7113 / 7114) reflect the verified net silver weight and rate snapshot locked at checkout."],"bullets":["Silver jewellery is crafted in 925 sterling silver; pooja and dining articles are crafted in 925, 990, or 999 silver as listed on the product page.","Orders are subject to stock availability and successful payment capture verified by our payment gateway.","Shri Gaajanmaa Silver reserves the right to cancel and fully refund any order affected by an obvious pricing error or stock exhaustion."]},{"heading":"Limitation of Liability & Intellectual Property","paragraphs":["All photographs, descriptions, designs, and brand assets on shrigaajanmaasilver.com belong to Shri Gaajanmaa Silver and may not be reproduced without written consent. Our liability for any order is limited to the invoice value paid for that order."]},{"heading":"Governing Law & Dispute Resolution","paragraphs":["These terms are governed by the laws of India. Any dispute arising out of online orders or showroom purchases shall be subject to the exclusive jurisdiction of the competent courts in Visakhapatnam, Andhra Pradesh."]}]}',
+  1,
+  1767225600000
+),
+(
+  'cms_site_header',
+  'site-header',
+  'EDITORIAL_STORY',
+  'Site Header Bar',
+  '{"searchPlaceholder":"Search Products...","showSearch":true,"showAccount":true,"showWishlist":true,"showCart":true}',
+  1,
+  1767225600000
+),
+(
+  'cms_site_footer',
+  'site-footer',
+  'EDITORIAL_STORY',
+  'Site Footer',
+  '{"brandName":"SHRI GAAJANMAA SILVER","brandNote":"Exclusive Silver Showroom · # 10-168, Gopalapatnam, Visakhapatnam - 530027 · +91 93814 27180 · care@shrigaajanmaasilver.com","legalText":"© 2026 Shri Gaajanmaa Silver. All rights reserved.","purityText":"925 Sterling Silver · Hallmarked","columns":[{"id":"col-shop","heading":"Shop","links":[{"label":"Collections","href":"/collections/all"},{"label":"Categories","href":"/categories/all"},{"label":"Best Sellers","href":"/collections/best-sellers"},{"label":"New Arrivals","href":"/collections/new-arrivals"}]},{"id":"col-guide","heading":"Guide","links":[{"label":"Silver Guide","href":"/silver-guide"},{"label":"Jewellery Care","href":"/jewellery-care"},{"label":"About Us","href":"/about"}]},{"id":"col-policies","heading":"Policies","links":[{"label":"Shipping & Delivery","href":"/policies/shipping"},{"label":"Returns & Exchange","href":"/policies/returns"},{"label":"Privacy Policy","href":"/policies/privacy"},{"label":"Terms of Service","href":"/policies/terms"}]}]}',
   1,
   1767225600000
 );

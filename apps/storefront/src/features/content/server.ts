@@ -1,11 +1,22 @@
+import type { CmsContentBlockDto } from "@silver/api-contracts";
 import { resolveMediaUrl } from "../../lib/config/api";
 import { fetchPublicContentMap } from "../../lib/server/dal/public/content";
 import type {
+  AnnouncementBarViewModel,
   ContentArticleSectionViewModel,
   ContentArticleSubsectionViewModel,
+  EditorialSplitPanelViewModel,
   EditorialSplitViewModel,
   FeatureBannerViewModel,
   HeroSectionViewModel,
+  HomeLayoutSectionEntry,
+  HomeProductShelfKey,
+  HomeSectionKind,
+  SiteChromeViewModel,
+  SiteFooterColumn,
+  SiteFooterConfig,
+  SiteFooterLink,
+  SiteHeaderConfig,
 } from "./types";
 
 function str(val: unknown, fallback: string): string {
@@ -306,73 +317,261 @@ export async function getContentArticleBySlug(
   };
 }
 
-export async function getHomeHeroContent(): Promise<HeroSectionViewModel> {
-  const map = await fetchPublicContentMap();
-  const p = map.get("home-hero")?.payload ?? {};
+const DEFAULT_HOME_LAYOUT: HomeLayoutSectionEntry[] = [
+  { id: "sec-hero", kind: "hero", slug: "home-hero", label: "Hero Banner", visible: true },
+  { id: "sec-categories", kind: "categories", slug: "home-categories", label: "Shop by Category", visible: true },
+  { id: "sec-best-sellers", kind: "product-shelf", slug: "home-merchandising", shelfKey: "bestSellers", label: "Best Sellers", visible: true },
+  { id: "sec-editorial-split", kind: "editorial-split", slug: "home-editorial-split", label: "Editorial Split Showcase", visible: true },
+  { id: "sec-new-arrivals", kind: "product-shelf", slug: "home-merchandising", shelfKey: "newArrivals", label: "New Arrivals", visible: true },
+  { id: "sec-gender", kind: "gender", slug: "home-gender", label: "Shop by Gender", visible: true },
+  { id: "sec-occasion", kind: "occasion", slug: "home-occasion", label: "Shop by Occasion", visible: true },
+  { id: "sec-explore", kind: "product-shelf", slug: "home-merchandising", shelfKey: "explore", label: "Explore Collection", visible: true },
+];
+
+const VALID_HOME_SECTION_KINDS = new Set<HomeSectionKind>([
+  "hero",
+  "categories",
+  "product-shelf",
+  "editorial-split",
+  "gender",
+  "occasion",
+  "feature-banner",
+  "showcase-grid",
+]);
+
+const VALID_SHELF_KEYS = new Set<HomeProductShelfKey>([
+  "bestSellers",
+  "newArrivals",
+  "explore",
+]);
+
+const DEFAULT_HERO_DATA: HeroSectionViewModel = {
+  id: "home-primary",
+  heading: "925 Sterling Silver Collection",
+  subheading: "Handcrafted silver jewellery for everyday elegance",
+  ctaLabel: "Shop Now",
+  ctaHref: "/collections/all",
+  imageSrc: "/images/hero-banner.jpg",
+  imageAlt: "Handcrafted 925 sterling silver jewellery showcase",
+};
+
+const DEFAULT_EDITORIAL_PANELS: EditorialSplitPanelViewModel[] = [
+  {
+    id: "divine-collection",
+    heading: "Divine Collection",
+    ctaLabel: "Shop",
+    ctaHref: "/collections/divine-collection",
+    imageSrc: "/images/divine-collection.jpg",
+    imageAlt: "Divine 925 pure silver sacred idols and pooja collection",
+  },
+  {
+    id: "silver-jewellery-edit",
+    heading: "Silver Jewellery Edit",
+    ctaLabel: "Shop",
+    ctaHref: "/collections/silver-jewellery-edit",
+    imageSrc: "/images/silver-jewellery-edit.jpg",
+    imageAlt: "Curated 925 sterling silver jewellery edit",
+  },
+];
+
+export async function getHomeLayoutConfig(
+  providedMap?: Map<string, CmsContentBlockDto>
+): Promise<HomeLayoutSectionEntry[]> {
+  const map = providedMap ?? (await fetchPublicContentMap());
+  const block = map.get("home-layout");
+  if (!block) {
+    return DEFAULT_HOME_LAYOUT;
+  }
+  const rawSections = block.payload?.sections;
+  if (!Array.isArray(rawSections)) {
+    return DEFAULT_HOME_LAYOUT;
+  }
+
+  const parsed: HomeLayoutSectionEntry[] = [];
+  for (const item of rawSections) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const id = typeof obj.id === "string" ? obj.id.trim() : "";
+    const slug = typeof obj.slug === "string" ? obj.slug.trim() : "";
+    const kind = obj.kind as HomeSectionKind;
+    if (!id || !slug || !VALID_HOME_SECTION_KINDS.has(kind)) continue;
+    const label = str(obj.label, slug);
+    const visible = obj.visible !== false;
+    const shelfKey =
+      typeof obj.shelfKey === "string" &&
+      VALID_SHELF_KEYS.has(obj.shelfKey as HomeProductShelfKey)
+        ? (obj.shelfKey as HomeProductShelfKey)
+        : undefined;
+    parsed.push({
+      id,
+      kind,
+      slug,
+      label,
+      visible,
+      ...(shelfKey ? { shelfKey } : {}),
+    });
+  }
+  return parsed;
+}
+
+export async function getHomeAnnouncementContent(
+  providedMap?: Map<string, CmsContentBlockDto>
+): Promise<AnnouncementBarViewModel | null> {
+  const map = providedMap ?? (await fetchPublicContentMap());
+  const block = map.get("home-announcement");
+  if (!block) {
+    return null;
+  }
+  const p = block.payload ?? {};
+  if (p.enabled !== true) {
+    return null;
+  }
+  const text = typeof p.text === "string" ? p.text.trim() : "";
+  if (!text) {
+    return null;
+  }
+  const href =
+    typeof p.href === "string" && p.href.trim().length > 0
+      ? p.href.trim()
+      : undefined;
+  return { text, ...(href ? { href } : {}) };
+}
+
+export async function getHeroSectionBySlug(
+  slug: string,
+  providedMap?: Map<string, CmsContentBlockDto>
+): Promise<HeroSectionViewModel | null> {
+  const map = providedMap ?? (await fetchPublicContentMap());
+  const hasLayout = map.has("home-layout");
+  const block = map.get(slug);
+
+  if (!block) {
+    if (slug === "home-hero" && !hasLayout) {
+      return DEFAULT_HERO_DATA;
+    }
+    return null;
+  }
+
+  const p = block.payload ?? {};
   return {
-    id: "home-primary",
-    heading: str(p.heading, "925 Sterling Silver Collection"),
-    subheading: str(
-      p.subheading,
-      "Handcrafted silver jewellery for everyday elegance"
-    ),
-    ctaLabel: str(p.ctaLabel, "Shop Now"),
-    ctaHref: str(p.ctaHref, "/collections/all"),
+    id: slug,
+    heading: str(p.heading, block.title || DEFAULT_HERO_DATA.heading),
+    subheading:
+      typeof p.subheading === "string"
+        ? p.subheading.trim() || undefined
+        : undefined,
+    ctaLabel:
+      typeof p.ctaLabel === "string"
+        ? p.ctaLabel.trim() || undefined
+        : undefined,
+    ctaHref:
+      typeof p.ctaHref === "string"
+        ? p.ctaHref.trim() || undefined
+        : undefined,
     imageSrc: resolveMediaUrl(
       typeof p.imageSrc === "string" ? p.imageSrc : null,
-      "/images/hero-banner.jpg"
+      DEFAULT_HERO_DATA.imageSrc
     ),
     imageAlt: str(
       p.imageAlt,
-      "Handcrafted 925 sterling silver jewellery showcase"
+      str(p.heading, block.title || DEFAULT_HERO_DATA.imageAlt)
     ),
   };
 }
 
-export async function getEditorialSplitContent(): Promise<EditorialSplitViewModel> {
-  const defaults: EditorialSplitViewModel = {
-    panels: [
-      {
-        id: "divine-collection",
-        heading: "Divine Collection",
-        ctaLabel: "Shop",
-        ctaHref: "/collections/divine-collection",
-        imageSrc: "/images/divine-collection.jpg",
-        imageAlt: "Divine 925 pure silver sacred idols and pooja collection",
-      },
-      {
-        id: "silver-jewellery-edit",
-        heading: "Silver Jewellery Edit",
-        ctaLabel: "Shop",
-        ctaHref: "/collections/silver-jewellery-edit",
-        imageSrc: "/images/silver-jewellery-edit.jpg",
-        imageAlt: "Curated 925 sterling silver jewellery edit",
-      },
-    ],
-  };
+export async function getHomeHeroContent(
+  providedMap?: Map<string, CmsContentBlockDto>
+): Promise<HeroSectionViewModel> {
+  return (await getHeroSectionBySlug("home-hero", providedMap)) ?? DEFAULT_HERO_DATA;
+}
 
-  const map = await fetchPublicContentMap();
-  const rawPanels = map.get("home-editorial-split")?.payload?.panels;
-  if (!Array.isArray(rawPanels) || rawPanels.length === 0) {
-    return defaults;
+export async function getEditorialSplitBySlug(
+  slug: string,
+  providedMap?: Map<string, CmsContentBlockDto>
+): Promise<EditorialSplitViewModel | null> {
+  const map = providedMap ?? (await fetchPublicContentMap());
+  const hasLayout = map.has("home-layout");
+  const block = map.get(slug);
+
+  if (!block) {
+    if (slug === "home-editorial-split" && !hasLayout) {
+      return { panels: DEFAULT_EDITORIAL_PANELS };
+    }
+    return null;
   }
 
+  const rawPanels = block.payload?.panels;
+  if (!Array.isArray(rawPanels)) {
+    if (slug === "home-editorial-split" && !hasLayout) {
+      return { panels: DEFAULT_EDITORIAL_PANELS };
+    }
+    return null;
+  }
+
+  const panels: EditorialSplitPanelViewModel[] = [];
+  for (let idx = 0; idx < rawPanels.length; idx++) {
+    const over = rawPanels[idx] as Record<string, unknown> | undefined;
+    if (!over || typeof over !== "object") continue;
+    const def = DEFAULT_EDITORIAL_PANELS[idx];
+    const heading = str(over.heading, def?.heading ?? `Panel ${idx + 1}`);
+    panels.push({
+      id: str(over.id, def?.id ?? `${slug}-panel-${idx + 1}`),
+      heading,
+      ctaLabel: str(over.ctaLabel, def?.ctaLabel ?? "Shop"),
+      ctaHref: str(over.ctaHref, def?.ctaHref ?? "/collections/all"),
+      imageSrc: resolveMediaUrl(
+        typeof over.imageSrc === "string" ? over.imageSrc : null,
+        def?.imageSrc ?? "/images/hero-silver.jpg"
+      ),
+      imageAlt: str(over.imageAlt, heading),
+    });
+  }
+
+  if (panels.length === 0) {
+    return null;
+  }
+  return { panels };
+}
+
+export async function getEditorialSplitContent(
+  providedMap?: Map<string, CmsContentBlockDto>
+): Promise<EditorialSplitViewModel> {
+  return (
+    (await getEditorialSplitBySlug("home-editorial-split", providedMap)) ?? {
+      panels: DEFAULT_EDITORIAL_PANELS,
+    }
+  );
+}
+
+export async function getFeatureBannerBySlug(
+  slug: string,
+  providedMap?: Map<string, CmsContentBlockDto>
+): Promise<FeatureBannerViewModel | null> {
+  const map = providedMap ?? (await fetchPublicContentMap());
+  const block = map.get(slug);
+  if (!block) {
+    return null;
+  }
+
+  const p = block.payload ?? {};
+  const heading = str(p.heading, block.title);
+  if (!heading) {
+    return null;
+  }
   return {
-    panels: defaults.panels.map((def, idx) => {
-      const over = rawPanels[idx] as Record<string, unknown> | undefined;
-      if (!over || typeof over !== "object") return def;
-      return {
-        id: str(over.id, def.id),
-        heading: str(over.heading, def.heading),
-        ctaLabel: str(over.ctaLabel, def.ctaLabel),
-        ctaHref: str(over.ctaHref, def.ctaHref),
-        imageSrc: resolveMediaUrl(
-          typeof over.imageSrc === "string" ? over.imageSrc : null,
-          def.imageSrc
-        ),
-        imageAlt: str(over.imageAlt, def.imageAlt),
-      };
-    }),
+    id: slug,
+    heading,
+    ctaLabel: str(p.ctaLabel, "Shop Now"),
+    ctaAriaLabel:
+      typeof p.ctaAriaLabel === "string" && p.ctaAriaLabel.trim().length > 0
+        ? p.ctaAriaLabel.trim()
+        : undefined,
+    ctaHref: str(p.ctaHref, "/collections/all"),
+    imageSrc: resolveMediaUrl(
+      typeof p.imageSrc === "string" ? p.imageSrc : null,
+      "/images/hero-silver.jpg"
+    ),
+    imageAlt: str(p.imageAlt, heading),
   };
 }
 
@@ -386,4 +585,109 @@ export async function getAllProductsBannerContent(): Promise<FeatureBannerViewMo
     imageSrc: "/images/hero-silver.jpg",
     imageAlt: "925 sterling silver rings collection",
   };
+}
+
+const DEFAULT_HEADER_CONFIG: SiteHeaderConfig = {
+  searchPlaceholder: "Search Products...",
+  showSearch: true,
+  showAccount: true,
+  showWishlist: true,
+  showCart: true,
+};
+
+const DEFAULT_FOOTER_COLUMNS: SiteFooterColumn[] = [
+  {
+    id: "col-shop",
+    heading: "Shop",
+    links: [
+      { href: "/collections/all", label: "Collections" },
+      { href: "/categories/all", label: "Categories" },
+      { href: "/collections/best-sellers", label: "Best Sellers" },
+      { href: "/collections/new-arrivals", label: "New Arrivals" },
+    ],
+  },
+  {
+    id: "col-guide",
+    heading: "Guide",
+    links: [
+      { href: "/silver-guide", label: "Silver Guide" },
+      { href: "/jewellery-care", label: "Jewellery Care" },
+      { href: "/about", label: "About Us" },
+    ],
+  },
+  {
+    id: "col-policies",
+    heading: "Policies",
+    links: [
+      { href: "/policies/shipping", label: "Shipping & Delivery" },
+      { href: "/policies/returns", label: "Returns & Exchange" },
+      { href: "/policies/privacy", label: "Privacy Policy" },
+      { href: "/policies/terms", label: "Terms of Service" },
+    ],
+  },
+];
+
+const DEFAULT_FOOTER_CONFIG: SiteFooterConfig = {
+  brandName: "SHRI GAAJANMAA SILVER",
+  brandNote:
+    "Exclusive Silver Showroom · # 10-168, Gopalapatnam, Visakhapatnam - 530027 · +91 93814 27180 · care@shrigaajanmaasilver.com",
+  legalText: `© ${new Date().getFullYear()} Shri Gaajanmaa Silver. All rights reserved.`,
+  purityText: "925 Sterling Silver · Hallmarked",
+  columns: DEFAULT_FOOTER_COLUMNS,
+};
+
+export async function getSiteChromeContent(
+  providedMap?: Map<string, CmsContentBlockDto>
+): Promise<SiteChromeViewModel> {
+  const map = providedMap ?? (await fetchPublicContentMap());
+
+  const headerPayload = map.get("site-header")?.payload ?? {};
+  const header: SiteHeaderConfig = {
+    searchPlaceholder: str(
+      headerPayload.searchPlaceholder,
+      DEFAULT_HEADER_CONFIG.searchPlaceholder
+    ),
+    showSearch: headerPayload.showSearch !== false,
+    showAccount: headerPayload.showAccount !== false,
+    showWishlist: headerPayload.showWishlist !== false,
+    showCart: headerPayload.showCart !== false,
+  };
+
+  const footerPayload = map.get("site-footer")?.payload ?? {};
+  let columns = DEFAULT_FOOTER_COLUMNS;
+  if (Array.isArray(footerPayload.columns)) {
+    const parsedCols: SiteFooterColumn[] = [];
+    for (let idx = 0; idx < footerPayload.columns.length; idx++) {
+      const rawCol = footerPayload.columns[idx] as Record<string, unknown> | undefined;
+      if (!rawCol || typeof rawCol !== "object") continue;
+      const heading = typeof rawCol.heading === "string" ? rawCol.heading.trim() : "";
+      if (!heading) continue;
+      const rawLinks = Array.isArray(rawCol.links) ? rawCol.links : [];
+      const links: SiteFooterLink[] = [];
+      for (const rawLink of rawLinks) {
+        if (!rawLink || typeof rawLink !== "object") continue;
+        const lObj = rawLink as Record<string, unknown>;
+        const label = typeof lObj.label === "string" ? lObj.label.trim() : "";
+        const href = typeof lObj.href === "string" ? lObj.href.trim() : "";
+        if (!label || !href) continue;
+        links.push({ label, href });
+      }
+      parsedCols.push({
+        id: str(rawCol.id, `col-${idx + 1}`),
+        heading,
+        links,
+      });
+    }
+    columns = parsedCols;
+  }
+
+  const footer: SiteFooterConfig = {
+    brandName: str(footerPayload.brandName, DEFAULT_FOOTER_CONFIG.brandName),
+    brandNote: str(footerPayload.brandNote, DEFAULT_FOOTER_CONFIG.brandNote),
+    legalText: str(footerPayload.legalText, DEFAULT_FOOTER_CONFIG.legalText),
+    purityText: str(footerPayload.purityText, DEFAULT_FOOTER_CONFIG.purityText),
+    columns,
+  };
+
+  return { header, footer };
 }

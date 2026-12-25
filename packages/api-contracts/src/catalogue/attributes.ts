@@ -13,6 +13,7 @@ export const JewelleryPlatingSchema = z.enum([
 
 export const JewelleryAttributesSchema = z.strictObject({
   plating: JewelleryPlatingSchema.optional(),
+  gender: z.array(z.string().min(1).max(40)).max(6).optional(),
   occasion: z.array(z.string().min(1).max(40)).max(10).optional(),
   stoneType: z.string().min(1).max(60).optional(),
   claspType: z.string().min(1).max(60).optional(),

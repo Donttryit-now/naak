@@ -14,7 +14,14 @@ export function EditorialSplitSection({ data }: EditorialSplitSectionProps) {
 
   return (
     <section className={styles.section} aria-label="Featured collections">
-      <div className={styles.grid}>
+      <div
+        className={styles.grid}
+        style={
+          data.panels.length === 1
+            ? { gridTemplateColumns: "1fr" }
+            : undefined
+        }
+      >
         {data.panels.map((panel) => {
           const headingId = `editorial-panel-${panel.id}`;
           return (

@@ -10,3 +10,13 @@ export async function PUT(
     method: "PUT",
   });
 }
+
+export async function DELETE(
+  req: NextRequest,
+  ctx: { params: Promise<{ slug: string }> }
+) {
+  const { slug } = await ctx.params;
+  return adminApiProxy(req, `/v1/admin/content/blocks/${encodeURIComponent(slug)}`, {
+    method: "DELETE",
+  });
+}
