@@ -384,11 +384,48 @@ const BUILT_IN_BY_SLUG = new Map<string, StaticPageDefinition>(
   BUILT_IN_STATIC_PAGES.map((def) => [def.slug, def])
 );
 
+export const SITE_CONTACT_SLUG = "site-contact";
+
+export const DEFAULT_SITE_CONTACT_PAYLOAD: Record<string, string> = {
+  heading: "Shri Gaajanmaa Silver — Showroom & Grievance Contact",
+  tradeName: "Shri Gaajanmaa Silver",
+  tradeSubtitle: "Exclusive Silver Showroom (Wholesale & Retail)",
+  proprietor: "Manveer Singh Dewal",
+  address:
+    "# 10-168, Beside Kumar Shirts, Main Road,\nGopalapatnam, Visakhapatnam - 530027,\nAndhra Pradesh, India",
+  cellPhone: "+91 93814 27180",
+  altPhone: "+91 91826 31432",
+  shopPhone: "+91 76010 52297",
+  email: "care@shrigaajanmaasilver.com",
+  social: "Instagram: @shreegajanmasilverpalace054",
+};
+
+export function normalizeSiteContactPayload(
+  rawPayload: Record<string, unknown> | undefined
+): Record<string, string> {
+  const p = rawPayload ?? {};
+  const read = (key: string) =>
+    typeof p[key] === "string" ? (p[key] as string) : (DEFAULT_SITE_CONTACT_PAYLOAD[key] ?? "");
+  return {
+    heading: read("heading"),
+    tradeName: read("tradeName"),
+    tradeSubtitle: read("tradeSubtitle"),
+    proprietor: read("proprietor"),
+    address: read("address"),
+    cellPhone: read("cellPhone"),
+    altPhone: read("altPhone"),
+    shopPhone: read("shopPhone"),
+    email: read("email"),
+    social: read("social"),
+  };
+}
+
 export function isHomepageOrChromeSlug(slug: string): boolean {
   return (
     slug.startsWith("home-") ||
     slug === "site-header" ||
-    slug === "site-footer"
+    slug === "site-footer" ||
+    slug === SITE_CONTACT_SLUG
   );
 }
 

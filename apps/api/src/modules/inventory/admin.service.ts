@@ -4,7 +4,9 @@ import type {
   HallmarkRecordInput,
   InventoryBalanceDto,
   RegisterTaggedPieceRequest,
-  SetInventoryBalanceRequest
+  SetInventoryBalanceRequest,
+  TransferInventoryRequest,
+  TransferInventoryResponse
 } from "@silver/api-contracts";
 import type { AuthenticatedStaffContext, WorkerBindings } from "../../bindings";
 import type { CoreDb } from "../../db/core-client";
@@ -56,6 +58,13 @@ export async function setAdminInventoryBalance(args: {
   if (!variant) {
     throw new AppError(404, "NOT_FOUND", "Product variant was not found");
   }
+  if (variant.inventoryMode === "TAGGED_PIECE") {
+    throw new AppError(
+      422,
+      "UNPROCESSABLE_ENTITY",
+      "Tagged-piece products are tracked per barcoded piece; manage pieces in BIS Hallmarks & Pieces."
+    );
+  }
 
   const [store] = await args.db
     .select({ id: stores.id })
@@ -80,24 +89,30 @@ export async function setAdminInventoryBalance(args: {
       quarantine_qty: number;
     }>();
 
+  const nextQuarantineQty =
+    args.input.quarantineQty !== undefined
+      ? args.input.quarantineQty
+      : (existing?.quarantine_qty ?? 0);
+
   const balanceId = existing?.id ?? `inv_${crypto.randomUUID().slice(0, 12)}`;
   if (existing) {
     await args.env.DB_CORE.prepare(
-      "UPDATE inventory_balances SET available_qty = ?, updated_at_ms = ? WHERE id = ?"
+      "UPDATE inventory_balances SET available_qty = ?, quarantine_qty = ?, updated_at_ms = ? WHERE id = ?"
     )
-      .bind(args.input.availableQty, nowMs, balanceId)
+      .bind(args.input.availableQty, nextQuarantineQty, nowMs, balanceId)
       .run();
   } else {
     await args.env.DB_CORE.prepare(
       `INSERT INTO inventory_balances (
         id, variant_id, store_id, available_qty, reserved_qty, quarantine_qty, updated_at_ms
-      ) VALUES (?, ?, ?, ?, 0, 0, ?)`
+      ) VALUES (?, ?, ?, ?, 0, ?, ?)`
     )
       .bind(
         balanceId,
         args.input.variantId,
         args.input.storeId,
         args.input.availableQty,
+        nextQuarantineQty,
         nowMs
       )
       .run();
@@ -111,11 +126,17 @@ export async function setAdminInventoryBalance(args: {
     action: "INVENTORY_BALANCE_SET",
     entityType: "inventory_balances",
     entityId: balanceId,
-    before: existing ? { availableQty: existing.available_qty } : null,
+    before: existing
+      ? {
+          availableQty: existing.available_qty,
+          quarantineQty: existing.quarantine_qty
+        }
+      : null,
     after: {
       variantId: args.input.variantId,
       storeId: args.input.storeId,
-      availableQty: args.input.availableQty
+      availableQty: args.input.availableQty,
+      quarantineQty: nextQuarantineQty
     },
     requestId: args.requestId,
     nowMs
@@ -138,7 +159,7 @@ export async function setAdminInventoryBalance(args: {
     storeId: args.input.storeId,
     availableQty: args.input.availableQty,
     reservedQty: existing?.reserved_qty ?? 0,
-    quarantineQty: existing?.quarantine_qty ?? 0,
+    quarantineQty: nextQuarantineQty,
     auditEntryHash: audit.entryHash
   };
 }
@@ -436,6 +457,170 @@ export async function attachPieceHallmarkRecord(args: {
     },
     status: piece.status,
     huidCode: args.input.huidCode,
+    auditEntryHash: audit.entryHash
+  };
+}
+
+export async function transferAdminInventory(args: {
+  readonly env: WorkerBindings;
+  readonly db: CoreDb;
+  readonly executionCtx?: Pick<ExecutionContext, "waitUntil">;
+  readonly staff: AuthenticatedStaffContext;
+  readonly input: TransferInventoryRequest;
+  readonly requestId: string;
+  readonly nowMs?: number;
+}): Promise<TransferInventoryResponse> {
+  const nowMs = args.nowMs ?? Date.now();
+  if (args.input.fromStoreId === args.input.toStoreId) {
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "Source and destination stores must be different."
+    );
+  }
+
+  const [variant] = await args.db
+    .select({
+      id: productVariants.id,
+      productId: productVariants.productId,
+      slug: products.slug,
+      inventoryMode: products.inventoryMode
+    })
+    .from(productVariants)
+    .innerJoin(products, eq(productVariants.productId, products.id))
+    .where(eq(productVariants.id, args.input.variantId))
+    .limit(1);
+
+  if (!variant) {
+    throw new AppError(404, "NOT_FOUND", "Product variant was not found");
+  }
+  if (variant.inventoryMode === "TAGGED_PIECE") {
+    throw new AppError(
+      422,
+      "UNPROCESSABLE_ENTITY",
+      "Bulk transfers apply to SKU_QUANTITY items only. Tagged pieces are transferred individually."
+    );
+  }
+
+  const [fromStore] = await args.db
+    .select({ id: stores.id })
+    .from(stores)
+    .where(eq(stores.id, args.input.fromStoreId))
+    .limit(1);
+  const [toStore] = await args.db
+    .select({ id: stores.id })
+    .from(stores)
+    .where(eq(stores.id, args.input.toStoreId))
+    .limit(1);
+  if (!fromStore || !toStore) {
+    throw new AppError(404, "NOT_FOUND", "Source or destination store was not found");
+  }
+
+  const source = await args.env.DB_CORE.prepare(
+    `SELECT id, available_qty FROM inventory_balances
+     WHERE variant_id = ? AND store_id = ? LIMIT 1`
+  )
+    .bind(args.input.variantId, args.input.fromStoreId)
+    .first<{ id: string; available_qty: number }>();
+
+  if (!source || source.available_qty < args.input.quantity) {
+    throw new AppError(
+      409,
+      "CONFLICT",
+      `Insufficient stock in source store (available: ${source?.available_qty ?? 0}, requested: ${args.input.quantity}).`
+    );
+  }
+
+  const dest = await args.env.DB_CORE.prepare(
+    `SELECT id, available_qty FROM inventory_balances
+     WHERE variant_id = ? AND store_id = ? LIMIT 1`
+  )
+    .bind(args.input.variantId, args.input.toStoreId)
+    .first<{ id: string; available_qty: number }>();
+
+  const stmts: D1PreparedStatement[] = [
+    args.env.DB_CORE.prepare(
+      `UPDATE inventory_balances
+       SET available_qty = available_qty - ?, updated_at_ms = ?
+       WHERE id = ? AND available_qty >= ?`
+    ).bind(args.input.quantity, nowMs, source.id, args.input.quantity)
+  ];
+
+  if (dest) {
+    stmts.push(
+      args.env.DB_CORE.prepare(
+        `UPDATE inventory_balances
+         SET available_qty = available_qty + ?, updated_at_ms = ?
+         WHERE id = ?`
+      ).bind(args.input.quantity, nowMs, dest.id)
+    );
+  } else {
+    stmts.push(
+      args.env.DB_CORE.prepare(
+        `INSERT INTO inventory_balances (
+          id, variant_id, store_id, available_qty, reserved_qty, quarantine_qty, updated_at_ms
+        ) VALUES (?, ?, ?, ?, 0, 0, ?)`
+      ).bind(
+        `inv_${crypto.randomUUID().slice(0, 12)}`,
+        args.input.variantId,
+        args.input.toStoreId,
+        args.input.quantity,
+        nowMs
+      )
+    );
+  }
+
+  const results = await args.env.DB_CORE.batch(stmts);
+  if (Number(results[0]?.meta?.changes ?? 0) !== 1) {
+    throw new AppError(
+      409,
+      "CONFLICT",
+      "Stock changed concurrently; please refresh and try again."
+    );
+  }
+
+  const fromAvailableQty = source.available_qty - args.input.quantity;
+  const toAvailableQty = (dest?.available_qty ?? 0) + args.input.quantity;
+
+  await refreshProductCardSummary(args.env.DB_CORE, variant.productId, nowMs);
+
+  const audit = await appendAuditLog(args.env.DB_OPS_AUDIT, {
+    actorType: "STAFF",
+    actorId: args.staff.staffId,
+    action: "INVENTORY_TRANSFERRED",
+    entityType: "inventory_balances",
+    entityId: `${args.input.variantId}:${args.input.fromStoreId}->${args.input.toStoreId}`,
+    before: {
+      fromAvailableQty: source.available_qty,
+      toAvailableQty: dest?.available_qty ?? 0
+    },
+    after: {
+      quantity: args.input.quantity,
+      fromAvailableQty,
+      toAvailableQty
+    },
+    requestId: args.requestId,
+    nowMs
+  });
+
+  await purgeEdgeAndNotifyStorefront({
+    env: args.env,
+    executionCtx: args.executionCtx,
+    namespaces: ["catalogue"],
+    revalidate: {
+      tags: ["catalogue:products", `product:${variant.slug}`],
+      paths: ["/", `/products/${variant.slug}`]
+    },
+    nowMs
+  });
+
+  return {
+    variantId: args.input.variantId,
+    fromStoreId: args.input.fromStoreId,
+    toStoreId: args.input.toStoreId,
+    quantity: args.input.quantity,
+    fromAvailableQty,
+    toAvailableQty,
     auditEntryHash: audit.entryHash
   };
 }

@@ -12,3 +12,15 @@ export async function PATCH(
     { method: "PATCH" }
   );
 }
+
+export async function DELETE(
+  req: NextRequest,
+  ctx: { params: Promise<{ promotionId: string }> }
+) {
+  const { promotionId } = await ctx.params;
+  return adminApiProxy(
+    req,
+    `/v1/admin/promotions/${encodeURIComponent(promotionId)}`,
+    { method: "DELETE" }
+  );
+}

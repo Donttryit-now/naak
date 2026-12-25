@@ -174,7 +174,7 @@ export function registerCartRoutes(app: OpenAPIHono<AppEnv>): void {
   app.openapi(getCartRoute, async (c) => {
     const actor = await resolveCartActor(c);
     const db = createRequestCoreDb(c);
-    const view = await getActiveCartView({ db, actor });
+    const view = await getActiveCartView({ env: c.env, db, actor });
     return c.json(
       validateResponseContract(c, CartViewResponseSchema, view),
       200
@@ -185,7 +185,7 @@ export function registerCartRoutes(app: OpenAPIHono<AppEnv>): void {
     const actor = await resolveCartActor(c);
     const { cartId } = c.req.valid("param");
     const db = createRequestCoreDb(c);
-    const view = await getCartByIdScoped({ db, cartId, actor });
+    const view = await getCartByIdScoped({ env: c.env, db, cartId, actor });
     return c.json(
       validateResponseContract(c, CartViewResponseSchema, view),
       200

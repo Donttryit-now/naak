@@ -13,6 +13,7 @@ import type {
   HomeProductShelfKey,
   HomeSectionKind,
   SiteChromeViewModel,
+  SiteContactCardViewModel,
   SiteFooterColumn,
   SiteFooterConfig,
   SiteFooterLink,
@@ -336,6 +337,57 @@ function parseArticleSubsections(
   return parsed;
 }
 
+const DEFAULT_SITE_CONTACT_CARD: SiteContactCardViewModel = {
+  heading: "Shri Gaajanmaa Silver — Showroom & Grievance Contact",
+  tradeName: "Shri Gaajanmaa Silver",
+  tradeSubtitle: "Exclusive Silver Showroom (Wholesale & Retail)",
+  proprietor: "Manveer Singh Dewal",
+  addressLines: [
+    "# 10-168, Beside Kumar Shirts, Main Road,",
+    "Gopalapatnam, Visakhapatnam - 530027,",
+    "Andhra Pradesh, India",
+  ],
+  cellPhone: "+91 93814 27180",
+  altPhone: "+91 91826 31432",
+  shopPhone: "+91 76010 52297",
+  email: "care@shrigaajanmaasilver.com",
+  social: "Instagram: @shreegajanmasilverpalace054",
+};
+
+function parseSiteContactCard(
+  block: CmsContentBlockDto | undefined
+): SiteContactCardViewModel {
+  if (!block) {
+    return DEFAULT_SITE_CONTACT_CARD;
+  }
+  const p = block.payload ?? {};
+  const strOrEmpty = (val: unknown, fallback: string) =>
+    typeof val === "string" ? val.trim() : fallback;
+  const rawAddress =
+    typeof p.address === "string"
+      ? p.address
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0)
+      : DEFAULT_SITE_CONTACT_CARD.addressLines;
+
+  return {
+    heading: str(p.heading, DEFAULT_SITE_CONTACT_CARD.heading),
+    tradeName: str(p.tradeName, DEFAULT_SITE_CONTACT_CARD.tradeName),
+    tradeSubtitle: strOrEmpty(
+      p.tradeSubtitle,
+      DEFAULT_SITE_CONTACT_CARD.tradeSubtitle
+    ),
+    proprietor: str(p.proprietor, DEFAULT_SITE_CONTACT_CARD.proprietor),
+    addressLines: rawAddress,
+    cellPhone: strOrEmpty(p.cellPhone, DEFAULT_SITE_CONTACT_CARD.cellPhone),
+    altPhone: strOrEmpty(p.altPhone, DEFAULT_SITE_CONTACT_CARD.altPhone),
+    shopPhone: strOrEmpty(p.shopPhone, DEFAULT_SITE_CONTACT_CARD.shopPhone),
+    email: strOrEmpty(p.email, DEFAULT_SITE_CONTACT_CARD.email),
+    social: strOrEmpty(p.social, DEFAULT_SITE_CONTACT_CARD.social),
+  };
+}
+
 export async function getContentArticleBySlug(
   slug: string
 ): Promise<ContentArticleSectionViewModel | null> {
@@ -343,6 +395,7 @@ export async function getContentArticleBySlug(
   const map = await fetchPublicContentMap();
   const block = map.get(slug);
   const relatedLinks = buildDynamicRelatedLinks(map);
+  const contactCard = parseSiteContactCard(map.get("site-contact"));
 
   if (!def) {
     if (!block) {
@@ -381,6 +434,7 @@ export async function getContentArticleBySlug(
       sections: parseArticleSubsections(p.sections),
       showContactCard:
         typeof p.showContactCard === "boolean" ? p.showContactCard : true,
+      contactCard,
       relatedLinks,
     };
   }
@@ -388,6 +442,7 @@ export async function getContentArticleBySlug(
   if (!block) {
     return {
       ...def,
+      contactCard,
       relatedLinks,
     };
   }
@@ -422,6 +477,7 @@ export async function getContentArticleBySlug(
       typeof p.showContactCard === "boolean"
         ? p.showContactCard
         : def.showContactCard,
+    contactCard,
     relatedLinks,
   };
 }

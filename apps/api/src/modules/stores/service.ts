@@ -6,7 +6,8 @@ import type {
   PairPosTerminalResponse,
   PosTerminalIdentityResponse,
   StoreDto,
-  StoreListResponse
+  StoreListResponse,
+  UpdateStoreRequest
 } from "@silver/api-contracts";
 import type { AuthenticatedStaffContext, WorkerBindings } from "../../bindings";
 import type { CoreDb } from "../../db/core-client";
@@ -16,8 +17,10 @@ import {
   loadKeyring,
   signJwt
 } from "../../lib/crypto-keyring";
+import { purgeEdgeAndNotifyStorefront } from "../../lib/edge-cache";
 import { AppError } from "../../lib/errors";
 import { writeSecurityEvent } from "../../lib/security-events";
+import { refreshProductCardSummary } from "../catalogue/card-summary";
 import { RateLimitLockedError } from "../staff/service";
 import { mapStoreDto, mapTerminalIdentity } from "./mapper";
 import {
@@ -112,6 +115,141 @@ export async function createAdminStore(args: {
   });
 
   return mapStoreDto(row);
+}
+
+export async function updateAdminStore(args: {
+  readonly env: WorkerBindings;
+  readonly db: CoreDb;
+  readonly executionCtx?: Pick<ExecutionContext, "waitUntil">;
+  readonly staff: AuthenticatedStaffContext;
+  readonly storeId: string;
+  readonly input: UpdateStoreRequest;
+  readonly requestId: string;
+  readonly nowMs?: number;
+}): Promise<StoreDto> {
+  const nowMs = args.nowMs ?? Date.now();
+  const existing = await findStoreById(args.db, args.storeId);
+  if (!existing) {
+    throw new AppError(404, "NOT_FOUND", "Store was not found");
+  }
+
+  const nextName = args.input.name ?? existing.name;
+  const nextGstin = args.input.gstin ?? existing.gstin;
+  const nextStateCode = args.input.stateCode ?? existing.stateCode;
+  const nextPincode = args.input.pincode ?? existing.pincode;
+  const nextAddressJson = args.input.address
+    ? JSON.stringify(args.input.address)
+    : existing.addressJson;
+  const nextIsOnline =
+    args.input.isOnlineWarehouse !== undefined
+      ? args.input.isOnlineWarehouse
+        ? 1
+        : 0
+      : existing.isOnlineWarehouse;
+  const nextIsPos =
+    args.input.isPosEnabled !== undefined
+      ? args.input.isPosEnabled
+        ? 1
+        : 0
+      : existing.isPosEnabled;
+  const nextIsActive =
+    args.input.isActive !== undefined
+      ? args.input.isActive
+        ? 1
+        : 0
+      : existing.isActive;
+
+  await args.env.DB_CORE.prepare(
+    `UPDATE stores
+     SET name = ?, gstin = ?, state_code = ?, pincode = ?, address_json = ?,
+         is_online_warehouse = ?, is_pos_enabled = ?, is_active = ?, updated_at_ms = ?
+     WHERE id = ?`
+  )
+    .bind(
+      nextName,
+      nextGstin,
+      nextStateCode,
+      nextPincode,
+      nextAddressJson,
+      nextIsOnline,
+      nextIsPos,
+      nextIsActive,
+      nowMs,
+      args.storeId
+    )
+    .run();
+
+  const onlineImpactChanged =
+    nextIsOnline !== existing.isOnlineWarehouse ||
+    nextIsActive !== existing.isActive;
+
+  if (onlineImpactChanged) {
+    const [balProds, pieceProds] = await Promise.all([
+      args.env.DB_CORE.prepare(
+        `SELECT DISTINCT pv.product_id
+         FROM inventory_balances ib
+         JOIN product_variants pv ON pv.id = ib.variant_id
+         WHERE ib.store_id = ?`
+      )
+        .bind(args.storeId)
+        .all<{ product_id: string }>(),
+      args.env.DB_CORE.prepare(
+        `SELECT DISTINCT product_id FROM pieces WHERE store_id = ?`
+      )
+        .bind(args.storeId)
+        .all<{ product_id: string }>()
+    ]);
+    const affectedIds = new Set<string>();
+    for (const r of balProds.results) affectedIds.add(r.product_id);
+    for (const r of pieceProds.results) affectedIds.add(r.product_id);
+    for (const productId of affectedIds) {
+      await refreshProductCardSummary(args.env.DB_CORE, productId, nowMs);
+    }
+    await purgeEdgeAndNotifyStorefront({
+      env: args.env,
+      executionCtx: args.executionCtx,
+      namespaces: ["catalogue"],
+      revalidate: { tags: ["catalogue:products"], paths: ["/"] },
+      nowMs
+    });
+  }
+
+  const updatedRow = {
+    ...existing,
+    name: nextName,
+    gstin: nextGstin,
+    stateCode: nextStateCode,
+    pincode: nextPincode,
+    addressJson: nextAddressJson,
+    isOnlineWarehouse: nextIsOnline,
+    isPosEnabled: nextIsPos,
+    isActive: nextIsActive,
+    updatedAtMs: nowMs
+  };
+
+  await appendAuditLog(args.env.DB_OPS_AUDIT, {
+    actorType: "STAFF",
+    actorId: args.staff.staffId,
+    action: "STORE_UPDATED",
+    entityType: "stores",
+    entityId: args.storeId,
+    before: {
+      name: existing.name,
+      isOnlineWarehouse: existing.isOnlineWarehouse === 1,
+      isPosEnabled: existing.isPosEnabled === 1,
+      isActive: existing.isActive === 1
+    },
+    after: {
+      name: nextName,
+      isOnlineWarehouse: nextIsOnline === 1,
+      isPosEnabled: nextIsPos === 1,
+      isActive: nextIsActive === 1
+    },
+    requestId: args.requestId,
+    nowMs
+  });
+
+  return mapStoreDto(updatedRow);
 }
 
 export async function issueTerminalPairingCode(args: {

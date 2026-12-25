@@ -4,12 +4,54 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
+  CheckoutEligiblePromotionItem,
   CheckoutSessionResponse,
   DeliveryOptionDto,
   ShippingServiceabilityResponse,
 } from "@silver/api-contracts";
 import { AuthModal } from "../../auth";
 import styles from "./checkout-section.module.css";
+
+function formatPromoReason(reason: string | undefined): string {
+  switch (reason) {
+    case "NOT_FOUND":
+      return "Coupon code not found.";
+    case "INACTIVE":
+      return "This coupon is currently paused.";
+    case "NOT_STARTED":
+      return "This offer has not started yet.";
+    case "EXPIRED":
+      return "This coupon has expired.";
+    case "USAGE_LIMIT_REACHED":
+      return "This coupon has reached its usage limit.";
+    case "MIN_ORDER_NOT_MET":
+      return "Your cart does not meet the minimum order amount for this coupon.";
+    case "NOT_ELIGIBLE":
+      return "This exclusive coupon is not assigned to your email address.";
+    case "PER_CUSTOMER_LIMIT_REACHED":
+      return "You have already used this coupon the maximum number of times.";
+    default:
+      return "This coupon could not be applied to your order.";
+  }
+}
+
+function formatOfferLabel(offer: CheckoutEligiblePromotionItem): string {
+  const val =
+    offer.discountKind === "FLAT_PAISE"
+      ? `${formatInrPaise(offer.discountValue)} off`
+      : offer.discountKind === "MAKING_CHARGE_PERCENT_BPS"
+        ? `${(offer.discountValue / 100).toFixed(2).replace(/\.00$/, "")}% off making charges`
+        : `${(offer.discountValue / 100).toFixed(2).replace(/\.00$/, "")}% off order`;
+  const min =
+    offer.minOrder.amountMinor > 0
+      ? ` · Min order ${formatInrPaise(offer.minOrder.amountMinor)}`
+      : "";
+  const cap =
+    offer.maxDiscount !== null
+      ? ` · Max ${formatInrPaise(offer.maxDiscount.amountMinor)}`
+      : "";
+  return `${val}${min}${cap}`;
+}
 
 function formatInrPaise(amountMinor: number): string {
   return new Intl.NumberFormat("en-IN", {
@@ -120,7 +162,27 @@ export function CheckoutSection() {
   const [deliveryOption, setDeliveryOption] =
     useState<DeliveryOptionDto>("INSURED_STANDARD");
   const [couponCode, setCouponCode] = useState("");
+  const [applyingPromo, setApplyingPromo] = useState(false);
+  const [availableOffers, setAvailableOffers] = useState<CheckoutEligiblePromotionItem[]>([]);
   const [kycPan, setKycPan] = useState("");
+
+  async function loadAvailableOffers() {
+    try {
+      const res = await fetch("/api/storefront/promotions/available", {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setAvailableOffers([]);
+        return;
+      }
+      const data = (await res.json()) as {
+        items?: CheckoutEligiblePromotionItem[];
+      };
+      setAvailableOffers(data.items ?? []);
+    } catch {
+      setAvailableOffers([]);
+    }
+  }
 
   async function initCheckout() {
     setLoading(true);
@@ -162,6 +224,7 @@ export function CheckoutSection() {
         return;
       }
       setSession(sessData);
+      setCouponCode(sessData.couponCode ?? "");
       if (sessData.deliveryOption) {
         setDeliveryOption(sessData.deliveryOption);
       }
@@ -172,6 +235,7 @@ export function CheckoutSection() {
         setLine1(sessData.shippingAddress.line1);
         setPincode(sessData.shippingAddress.pincode);
       }
+      void loadAvailableOffers();
     } catch {
       setErrorMsg("Unable to initialise checkout session.");
     } finally {
@@ -206,6 +270,36 @@ export function CheckoutSection() {
     }
   }
 
+  async function applyCoupon(nextCode: string | null) {
+    if (!session) return;
+    setErrorMsg("");
+    setApplyingPromo(true);
+    try {
+      const normalized = nextCode?.trim().toUpperCase() || null;
+      const res = await fetch(
+        `/api/storefront/checkout/sessions/${encodeURIComponent(session.id)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ couponCode: normalized }),
+        }
+      );
+      const data = (await res.json()) as CheckoutSessionResponse & {
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setErrorMsg(data.error?.message ?? "Failed to update promo code.");
+        return;
+      }
+      setSession(data);
+      setCouponCode(normalized ?? "");
+    } catch {
+      setErrorMsg("Network error while updating promo code.");
+    } finally {
+      setApplyingPromo(false);
+    }
+  }
+
   async function handleSaveDetails(e: React.FormEvent) {
     e.preventDefault();
     if (!session) return;
@@ -222,8 +316,9 @@ export function CheckoutSection() {
         },
         deliveryOption,
       };
-      if (couponCode.trim()) {
-        payload.couponCode = couponCode.trim().toUpperCase();
+      const typedCoupon = couponCode.trim().toUpperCase();
+      if (typedCoupon !== (session.couponCode ?? "")) {
+        payload.couponCode = typedCoupon || null;
       }
       if (kycPan.trim()) {
         payload.kycPan = kycPan.trim().toUpperCase();
@@ -564,17 +659,38 @@ export function CheckoutSection() {
           <fieldset className={styles.fieldset}>
             <legend className={styles.legend}>Offer Code &amp; Compliance</legend>
             <div className={styles.fieldGrid}>
-              <label className={styles.field}>
+              <label className={`${styles.field} ${styles.fullWidth}`}>
                 <span>Promo Code (optional)</span>
-                <input
-                  value={couponCode}
-                  onChange={(e) => setCouponCode(e.target.value)}
-                  placeholder="FESTIVE925"
-                  className={styles.input}
-                />
+                <div className={styles.promoApplyRow}>
+                  <input
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    placeholder="Enter coupon code (e.g. FESTIVE925)"
+                    className={styles.input}
+                  />
+                  <button
+                    type="button"
+                    className={styles.promoButton}
+                    disabled={applyingPromo || !couponCode.trim()}
+                    onClick={() => void applyCoupon(couponCode)}
+                  >
+                    {applyingPromo ? "Applying..." : "Apply"}
+                  </button>
+                  {session.couponCode ? (
+                    <button
+                      type="button"
+                      className={styles.outlineButton}
+                      disabled={applyingPromo}
+                      onClick={() => void applyCoupon(null)}
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
               </label>
+
               {session.readiness.kycPanRequired ? (
-                <label className={styles.field}>
+                <label className={`${styles.field} ${styles.fullWidth}`}>
                   <span>PAN Number (Required ≥ ₹2,00,000)</span>
                   <input
                     required
@@ -586,6 +702,60 @@ export function CheckoutSection() {
                 </label>
               ) : null}
             </div>
+
+            {session.breakdown.promotion ? (
+              session.breakdown.promotion.applied ? (
+                <p className={styles.promoStatusOk}>
+                  Coupon <strong>{session.breakdown.promotion.code}</strong> applied — you save{" "}
+                  <strong>{formatInrPaise(session.breakdown.discountTotal.amountMinor)}</strong>!
+                </p>
+              ) : (
+                <p className={styles.promoStatusErr} role="alert">
+                  <strong>{session.breakdown.promotion.code}:</strong>{" "}
+                  {formatPromoReason(session.breakdown.promotion.reason)}
+                </p>
+              )
+            ) : null}
+
+            {availableOffers.length > 0 ? (
+              <div className={styles.offersWrap}>
+                <p className={styles.offersHeading}>Available Offers For You</p>
+                <div className={styles.offersList}>
+                  {availableOffers.map((offer) => {
+                    const isApplied =
+                      session.breakdown.promotion?.applied === true &&
+                      session.breakdown.promotion.code === offer.code;
+                    return (
+                      <div
+                        key={offer.id}
+                        className={`${styles.offerCard} ${isApplied ? styles.offerCardApplied : ""}`}
+                      >
+                        <div className={styles.offerMeta}>
+                          <div className={styles.offerTitleRow}>
+                            <span className={styles.offerCode}>{offer.code}</span>
+                            {offer.visibility === "PRIVATE" ? (
+                              <span className={styles.offerBadgeExclusive}>
+                                Exclusive for you
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className={styles.offerTitle}>{offer.title}</span>
+                          <span className={styles.offerSub}>{formatOfferLabel(offer)}</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={applyingPromo || isApplied}
+                          className={`${styles.offerActionBtn} ${isApplied ? styles.offerActionBtnApplied : ""}`}
+                          onClick={() => void applyCoupon(offer.code)}
+                        >
+                          {isApplied ? "Applied ✓" : "Apply"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </fieldset>
 
           <button
@@ -618,7 +788,12 @@ export function CheckoutSection() {
               </div>
               {session.breakdown.discountTotal.amountMinor > 0 ? (
                 <div className={styles.summaryRow}>
-                  <dt>Discount</dt>
+                  <dt>
+                    Discount
+                    {session.breakdown.promotion?.applied
+                      ? ` (${session.breakdown.promotion.code})`
+                      : ""}
+                  </dt>
                   <dd>
                     -{formatInrPaise(session.breakdown.discountTotal.amountMinor)}
                   </dd>

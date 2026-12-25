@@ -36,6 +36,10 @@ import {
   getRateSnapshotById,
   getTaxSchedule
 } from "../pricing/repository";
+import {
+  evaluatePromotionEligibility,
+  resolveCustomerEmailById
+} from "../promotions/eligibility";
 import { mapCartView, mapEmptyCartView } from "./mapper";
 import {
   findActiveVariantForCart,
@@ -106,6 +110,7 @@ export async function verifySignedGuestCartToken(
 }
 
 async function computeCartLiveQuote(args: {
+  readonly env: WorkerBindings;
   readonly db: CoreDb;
   readonly cart: CartRow;
   readonly lines: readonly HydratedCartLineRow[];
@@ -166,23 +171,19 @@ async function computeCartLiveQuote(args: {
   if (args.cart.couponCode) {
     const code = args.cart.couponCode.trim().toUpperCase();
     const promo = await getPromotionByCode(args.db, code);
-    if (!promo) {
-      promotionOutcome = { code, applied: false, reason: "NOT_FOUND" };
-    } else if (promo.isActive !== 1) {
-      promotionOutcome = { code, applied: false, reason: "INACTIVE" };
-    } else if (args.nowMs < promo.startsAtMs) {
-      promotionOutcome = { code, applied: false, reason: "NOT_STARTED" };
-    } else if (promo.endsAtMs !== null && args.nowMs >= promo.endsAtMs) {
-      promotionOutcome = { code, applied: false, reason: "EXPIRED" };
-    } else if (
-      promo.usageLimitTotal !== null &&
-      promo.usageCount >= promo.usageLimitTotal
-    ) {
-      promotionOutcome = {
-        code,
-        applied: false,
-        reason: "USAGE_LIMIT_REACHED"
-      };
+    const customerEmail =
+      promo && promo.visibility === "PRIVATE" && args.cart.customerId
+        ? await resolveCustomerEmailById(args.env, args.db, args.cart.customerId)
+        : null;
+    const reason = await evaluatePromotionEligibility({
+      env: args.env,
+      promo,
+      nowMs: args.nowMs,
+      customerId: args.cart.customerId,
+      customerEmail
+    });
+    if (reason !== null || !promo) {
+      promotionOutcome = { code, applied: false, reason: reason ?? "NOT_FOUND" };
     } else {
       promotionInput = {
         code: promo.code,
@@ -268,6 +269,7 @@ async function computeCartLiveQuote(args: {
 }
 
 async function buildHydratedCartResponse(args: {
+  readonly env: WorkerBindings;
   readonly db: CoreDb;
   readonly cart: CartRow;
   readonly ownerKind: "GUEST" | "CUSTOMER";
@@ -283,6 +285,7 @@ async function buildHydratedCartResponse(args: {
   }
   const lines = await listHydratedCartLines(args.db, args.cart.id);
   const { quote, rateSnapshotExpired } = await computeCartLiveQuote({
+    env: args.env,
     db: args.db,
     cart: args.cart,
     lines,
@@ -447,6 +450,7 @@ async function ensureWritableCart(args: {
 }
 
 export async function getActiveCartView(args: {
+  readonly env: WorkerBindings;
   readonly db: CoreDb;
   readonly actor: CartActor;
   readonly nowMs?: number;
@@ -462,6 +466,7 @@ export async function getActiveCartView(args: {
       });
     }
     return buildHydratedCartResponse({
+      env: args.env,
       db: args.db,
       cart,
       ownerKind: "CUSTOMER",
@@ -487,6 +492,7 @@ export async function getActiveCartView(args: {
     });
   }
   return buildHydratedCartResponse({
+    env: args.env,
     db: args.db,
     cart,
     ownerKind: "GUEST",
@@ -501,6 +507,7 @@ export async function getActiveCartView(args: {
  * Returns `404 NOT_FOUND` if the cart belongs to another customer.
  */
 export async function getCartByIdScoped(args: {
+  readonly env: WorkerBindings;
   readonly db: CoreDb;
   readonly cartId: string;
   readonly actor: CartActor;
@@ -528,6 +535,7 @@ export async function getCartByIdScoped(args: {
   }
 
   return buildHydratedCartResponse({
+    env: args.env,
     db: args.db,
     cart,
     ownerKind: args.actor.kind,
@@ -595,6 +603,7 @@ export async function addItemToCart(args: {
       if (alreadyInCartIds.has(exact.id)) {
         // Idempotent: piece already in caller's cart
         const view = await buildHydratedCartResponse({
+          env: args.env,
           db: args.db,
           cart: ensured.cart,
           ownerKind: ensured.ownerKind,
@@ -729,6 +738,7 @@ export async function addItemToCart(args: {
     updatedAtMs: nowMs
   };
   const view = await buildHydratedCartResponse({
+    env: args.env,
     db: args.db,
     cart: refreshedCart,
     ownerKind: ensured.ownerKind,
@@ -811,6 +821,7 @@ export async function updateCartItemScoped(args: {
   ]);
 
   return buildHydratedCartResponse({
+    env: args.env,
     db: args.db,
     cart: { ...cart, updatedAtMs: nowMs },
     ownerKind: args.actor.kind,
@@ -853,6 +864,7 @@ export async function removeCartItemScoped(args: {
   ]);
 
   return buildHydratedCartResponse({
+    env: args.env,
     db: args.db,
     cart: { ...cart, updatedAtMs: nowMs },
     ownerKind: args.actor.kind,
@@ -917,6 +929,7 @@ export async function updateCartMetadata(args: {
     updatedAtMs: nowMs
   };
   const view = await buildHydratedCartResponse({
+    env: args.env,
     db: args.db,
     cart: updatedCart,
     ownerKind: ensured.ownerKind,

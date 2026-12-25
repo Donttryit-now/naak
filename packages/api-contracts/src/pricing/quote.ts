@@ -83,7 +83,9 @@ export const PromotionOutcomeSchema = z.strictObject({
       "NOT_STARTED",
       "EXPIRED",
       "USAGE_LIMIT_REACHED",
-      "MIN_ORDER_NOT_MET"
+      "MIN_ORDER_NOT_MET",
+      "NOT_ELIGIBLE",
+      "PER_CUSTOMER_LIMIT_REACHED"
     ])
     .optional()
 });

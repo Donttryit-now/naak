@@ -1,5 +1,6 @@
 import {
   createCheckoutSession,
+  getCheckoutAvailablePromotions,
   getCheckoutSession,
   getCheckoutSessionStatus,
   initiateCheckoutPayment,
@@ -7,6 +8,7 @@ import {
   verifyRazorpayCheckoutPayment,
 } from "@silver/api-client";
 import type {
+  CheckoutEligiblePromotionsResponse,
   CheckoutSessionResponse,
   CheckoutSessionStatusResponse,
   CreateCheckoutSessionRequest,
@@ -103,6 +105,17 @@ export async function verifyAuthenticatedRazorpayPayment(
     createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" }),
     sessionId,
     body
+  );
+  return res.data;
+}
+
+export async function fetchAuthenticatedAvailablePromotions(): Promise<CheckoutEligiblePromotionsResponse> {
+  const session = await verifySession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const res = await getCheckoutAvailablePromotions(
+    createPublicApiConfig({ accessToken: session.accessToken, cache: "no-store" })
   );
   return res.data;
 }

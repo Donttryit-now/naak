@@ -7,11 +7,41 @@ import {
 export const SetInventoryBalanceRequestSchema = z.strictObject({
   variantId: z.string().min(1).max(96),
   storeId: z.string().min(1).max(96),
-  availableQty: z.number().int().min(0).max(100_000)
+  availableQty: z.number().int().min(0).max(100_000),
+  quarantineQty: z.number().int().min(0).max(100_000).optional()
 });
 
 export type SetInventoryBalanceRequest = z.infer<
   typeof SetInventoryBalanceRequestSchema
+>;
+
+export const TransferInventoryRequestSchema = z
+  .strictObject({
+    variantId: z.string().min(1).max(96),
+    fromStoreId: z.string().min(1).max(96),
+    toStoreId: z.string().min(1).max(96),
+    quantity: z.number().int().min(1).max(100_000)
+  })
+  .refine((r) => r.fromStoreId !== r.toStoreId, {
+    message: "Source and destination stores must be different"
+  });
+
+export type TransferInventoryRequest = z.infer<
+  typeof TransferInventoryRequestSchema
+>;
+
+export const TransferInventoryResponseSchema = z.strictObject({
+  variantId: z.string(),
+  fromStoreId: z.string(),
+  toStoreId: z.string(),
+  quantity: z.number().int().positive(),
+  fromAvailableQty: z.number().int().nonnegative(),
+  toAvailableQty: z.number().int().nonnegative(),
+  auditEntryHash: z.string()
+});
+
+export type TransferInventoryResponse = z.infer<
+  typeof TransferInventoryResponseSchema
 >;
 
 export const InventoryBalanceDtoSchema = z.strictObject({

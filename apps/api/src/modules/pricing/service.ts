@@ -45,6 +45,9 @@ function checkPromotionEligibility(
   if (promo.usageLimitTotal !== null && promo.usageCount >= promo.usageLimitTotal) {
     return "USAGE_LIMIT_REACHED";
   }
+  if (promo.visibility === "PRIVATE") {
+    return "NOT_ELIGIBLE";
+  }
   return null;
 }
 

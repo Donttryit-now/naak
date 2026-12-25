@@ -45,6 +45,19 @@ export interface ContentArticleRelatedLink {
   label: string;
 }
 
+export interface SiteContactCardViewModel {
+  heading: string;
+  tradeName: string;
+  tradeSubtitle: string;
+  proprietor: string;
+  addressLines: string[];
+  cellPhone: string;
+  altPhone: string;
+  shopPhone: string;
+  email: string;
+  social: string;
+}
+
 export interface ContentArticleSectionViewModel {
   slug: string;
   eyebrow: string;
@@ -56,6 +69,7 @@ export interface ContentArticleSectionViewModel {
   paragraphs: string[];
   sections: ContentArticleSubsectionViewModel[];
   showContactCard?: boolean;
+  contactCard?: SiteContactCardViewModel;
   relatedLinks?: ContentArticleRelatedLink[];
 }
 

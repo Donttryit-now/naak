@@ -81,6 +81,10 @@ import {
   getRateSnapshotById,
   getTaxSchedule
 } from "../pricing/repository";
+import {
+  evaluatePromotionEligibility,
+  resolveCustomerEmailById
+} from "../promotions/eligibility";
 import { resolveMaxCodOrderPaise } from "../shipping/service";
 import {
   decryptCheckoutShippingAddress,
@@ -118,6 +122,8 @@ async function computeBreakdownFromFrozenLines(args: {
   readonly rateSnapshotId: string;
   readonly shippingPincode: string | null;
   readonly couponCode: string | null;
+  readonly customerId: string;
+  readonly customerEmail?: string | null;
   readonly nowMs: number;
 }): Promise<PricingQuoteResponse> {
   const config = await getComplianceConfig(args.db);
@@ -181,38 +187,24 @@ async function computeBreakdownFromFrozenLines(args: {
   const normalizedCoupon = args.couponCode?.trim().toUpperCase() || null;
   if (normalizedCoupon) {
     const promo = await getPromotionByCode(args.db, normalizedCoupon);
-    if (!promo) {
+    const resolvedEmail =
+      promo && promo.visibility === "PRIVATE"
+        ? args.customerEmail !== undefined
+          ? args.customerEmail
+          : await resolveCustomerEmailById(args.env, args.db, args.customerId)
+        : null;
+    const reason = await evaluatePromotionEligibility({
+      env: args.env,
+      promo,
+      nowMs: args.nowMs,
+      customerId: args.customerId,
+      customerEmail: resolvedEmail
+    });
+    if (reason !== null || !promo) {
       promotionOutcome = {
         code: normalizedCoupon,
         applied: false,
-        reason: "NOT_FOUND"
-      };
-    } else if (promo.isActive !== 1) {
-      promotionOutcome = {
-        code: normalizedCoupon,
-        applied: false,
-        reason: "INACTIVE"
-      };
-    } else if (args.nowMs < promo.startsAtMs) {
-      promotionOutcome = {
-        code: normalizedCoupon,
-        applied: false,
-        reason: "NOT_STARTED"
-      };
-    } else if (promo.endsAtMs !== null && args.nowMs >= promo.endsAtMs) {
-      promotionOutcome = {
-        code: normalizedCoupon,
-        applied: false,
-        reason: "EXPIRED"
-      };
-    } else if (
-      promo.usageLimitTotal !== null &&
-      promo.usageCount >= promo.usageLimitTotal
-    ) {
-      promotionOutcome = {
-        code: normalizedCoupon,
-        applied: false,
-        reason: "USAGE_LIMIT_REACHED"
+        reason: reason ?? "NOT_FOUND"
       };
     } else {
       promotionInput = {
@@ -524,6 +516,7 @@ export async function createCheckoutSession(args: {
     rateSnapshotId: effectiveSnapshot.id,
     shippingPincode: initialPincode,
     couponCode: cart.couponCode,
+    customerId: args.customerId,
     nowMs
   });
 
@@ -764,6 +757,7 @@ export async function updateCheckoutSession(args: {
     rateSnapshotId: nextSnapshotId,
     shippingPincode: nextPincode,
     couponCode: nextCoupon,
+    customerId: args.customerId,
     nowMs
   });
 
@@ -917,6 +911,7 @@ export async function initiateCheckoutPayment(args: {
         rateSnapshotId: session.rateSnapshotId,
         shippingPincode: session.shippingPincode,
         couponCode: session.couponCode,
+        customerId: args.customerId,
         nowMs
       });
 

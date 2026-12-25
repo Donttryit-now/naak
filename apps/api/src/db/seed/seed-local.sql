@@ -233,4 +233,4 @@ INSERT INTO cms_content_blocks (
   id, slug, section_type, title, payload_json, is_published, updated_at_ms
 ) VALUES
   ('cms_home_hero', 'home-hero-primary', 'HERO_BANNER', 'BIS Hallmarked 925 Silver Heirlooms', '{"headline":"Pure 925 Sterling Silver","ctaLabel":"Explore Heritage","ctaHref":"/collections/heritage-temple-925"}', 1, 1767225600000),
-  ('cms_purity_guide', 'silver-purity-guide', 'PURITY_GUIDE', 'Understanding 925, 990 & 999 Silver Purity', '{"tiers":["925 Sterling (92.5% Ag)","990 Fine Silverware (99.0% Ag)","999 Bullion Fine (99.9% Ag)"]}', 1, 1767225600000);
+  ('cms_silver_guide', 'silver-guide', 'PURITY_GUIDE', 'Silver Purity & Hallmark Guide', '{"subtitle":"Understanding 925 sterling silver, 990 and 999 fine silver, BIS hallmarking, and transparent live-rate pricing.","lastUpdated":"December 2026","body":"All Shri Gaajanmaa Silver jewellery is crafted in hallmarked 925 sterling silver (HSN 7113).","sections":[]}', 1, 1767225600000);

@@ -1,9 +1,33 @@
 import Link from "next/link";
-import type { ContentArticleSectionViewModel } from "../types";
+import type {
+  ContentArticleSectionViewModel,
+  SiteContactCardViewModel,
+} from "../types";
 import styles from "./content-article-section.module.css";
 
 interface ContentArticleSectionProps {
   article: ContentArticleSectionViewModel;
+}
+
+const DEFAULT_CONTACT_CARD: SiteContactCardViewModel = {
+  heading: "Shri Gaajanmaa Silver — Showroom & Grievance Contact",
+  tradeName: "Shri Gaajanmaa Silver",
+  tradeSubtitle: "Exclusive Silver Showroom (Wholesale & Retail)",
+  proprietor: "Manveer Singh Dewal",
+  addressLines: [
+    "# 10-168, Beside Kumar Shirts, Main Road,",
+    "Gopalapatnam, Visakhapatnam - 530027,",
+    "Andhra Pradesh, India",
+  ],
+  cellPhone: "+91 93814 27180",
+  altPhone: "+91 91826 31432",
+  shopPhone: "+91 76010 52297",
+  email: "care@shrigaajanmaasilver.com",
+  social: "Instagram: @shreegajanmasilverpalace054",
+};
+
+function toTelHref(phone: string): string {
+  return `tel:${phone.replace(/[^+\d]/g, "")}`;
 }
 
 const RELATED_LINKS = [
@@ -94,73 +118,97 @@ export function ContentArticleSection({ article }: ContentArticleSectionProps) {
           ))}
         </div>
 
-        {article.showContactCard !== false ? (
-          <section className={styles.contactCard} aria-label="Showroom and grievance contact">
-            <h2 className={styles.contactHeading}>
-              Shri Gaajanmaa Silver — Showroom &amp; Grievance Contact
-            </h2>
-            <div className={styles.contactGrid}>
-              <div>
-                <p className={styles.contactLabel}>Legal / Trade Name</p>
-                <p className={styles.contactValue}>
-                  Shri Gaajanmaa Silver
-                  <br />
-                  Exclusive Silver Showroom (Wholesale &amp; Retail)
-                </p>
+        {article.showContactCard !== false ? (() => {
+          const card = article.contactCard ?? DEFAULT_CONTACT_CARD;
+          return (
+            <section className={styles.contactCard} aria-label="Showroom and grievance contact">
+              <h2 className={styles.contactHeading}>{card.heading}</h2>
+              <div className={styles.contactGrid}>
+                <div>
+                  <p className={styles.contactLabel}>Legal / Trade Name</p>
+                  <p className={styles.contactValue}>
+                    {card.tradeName}
+                    {card.tradeSubtitle ? (
+                      <>
+                        <br />
+                        {card.tradeSubtitle}
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                <div>
+                  <p className={styles.contactLabel}>Proprietor / Grievance Officer</p>
+                  <p className={styles.contactValue}>{card.proprietor}</p>
+                </div>
+                {card.addressLines.length > 0 ? (
+                  <div>
+                    <p className={styles.contactLabel}>Showroom Address</p>
+                    <p className={styles.contactValue}>
+                      {card.addressLines.map((line, idx) => (
+                        <span key={idx}>
+                          {line}
+                          {idx < card.addressLines.length - 1 ? <br /> : null}
+                        </span>
+                      ))}
+                    </p>
+                  </div>
+                ) : null}
+                {card.cellPhone || card.altPhone || card.shopPhone ? (
+                  <div>
+                    <p className={styles.contactLabel}>Phone &amp; Support</p>
+                    <p className={styles.contactValue}>
+                      {card.cellPhone ? (
+                        <>
+                          Cell:{" "}
+                          <a href={toTelHref(card.cellPhone)} className={styles.contactLink}>
+                            {card.cellPhone}
+                          </a>
+                        </>
+                      ) : null}
+                      {card.altPhone ? (
+                        <>
+                          {card.cellPhone ? <br /> : null}
+                          Alt:{" "}
+                          <a href={toTelHref(card.altPhone)} className={styles.contactLink}>
+                            {card.altPhone}
+                          </a>
+                        </>
+                      ) : null}
+                      {card.shopPhone ? (
+                        <>
+                          {card.cellPhone || card.altPhone ? <br /> : null}
+                          Shop:{" "}
+                          <a href={toTelHref(card.shopPhone)} className={styles.contactLink}>
+                            {card.shopPhone}
+                          </a>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+                ) : null}
+                {card.email ? (
+                  <div>
+                    <p className={styles.contactLabel}>Email</p>
+                    <p className={styles.contactValue}>
+                      <a
+                        href={`mailto:${card.email}`}
+                        className={styles.contactLink}
+                      >
+                        {card.email}
+                      </a>
+                    </p>
+                  </div>
+                ) : null}
+                {card.social ? (
+                  <div>
+                    <p className={styles.contactLabel}>Social</p>
+                    <p className={styles.contactValue}>{card.social}</p>
+                  </div>
+                ) : null}
               </div>
-              <div>
-                <p className={styles.contactLabel}>Proprietor / Grievance Officer</p>
-                <p className={styles.contactValue}>Manveer Singh Dewal</p>
-              </div>
-              <div>
-                <p className={styles.contactLabel}>Showroom Address</p>
-                <p className={styles.contactValue}>
-                  # 10-168, Beside Kumar Shirts, Main Road,
-                  <br />
-                  Gopalapatnam, Visakhapatnam - 530027,
-                  <br />
-                  Andhra Pradesh, India
-                </p>
-              </div>
-              <div>
-                <p className={styles.contactLabel}>Phone &amp; Support</p>
-                <p className={styles.contactValue}>
-                  Cell:{" "}
-                  <a href="tel:+919381427180" className={styles.contactLink}>
-                    +91 93814 27180
-                  </a>
-                  <br />
-                  Alt:{" "}
-                  <a href="tel:+919182631432" className={styles.contactLink}>
-                    +91 91826 31432
-                  </a>
-                  <br />
-                  Shop:{" "}
-                  <a href="tel:+917601052297" className={styles.contactLink}>
-                    +91 76010 52297
-                  </a>
-                </p>
-              </div>
-              <div>
-                <p className={styles.contactLabel}>Email</p>
-                <p className={styles.contactValue}>
-                  <a
-                    href="mailto:care@shrigaajanmaasilver.com"
-                    className={styles.contactLink}
-                  >
-                    care@shrigaajanmaasilver.com
-                  </a>
-                </p>
-              </div>
-              <div>
-                <p className={styles.contactLabel}>Social</p>
-                <p className={styles.contactValue}>
-                  Instagram: @shreegajanmasilverpalace054
-                </p>
-              </div>
-            </div>
-          </section>
-        ) : null}
+            </section>
+          );
+        })() : null}
 
         <nav className={styles.relatedNav} aria-label="Information pages">
           {relatedLinks.map((item) => (

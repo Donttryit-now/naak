@@ -16,7 +16,9 @@ import {
   buildStaticPageList,
   getBuiltInStaticPage,
   getStaticPageRoutePath,
+  normalizeSiteContactPayload,
   normalizeStaticPagePayload,
+  SITE_CONTACT_SLUG,
 } from "../static-pages-helpers";
 import type {
   StaticPageEntry,
@@ -176,6 +178,118 @@ function isImageFieldKey(key: string): boolean {
     lower.includes("bannerimage") ||
     lower.includes("heromedia")
   );
+}
+
+const DEFAULT_CATEGORY_SUBCATEGORIES: Record<string, Array<Record<string, unknown>>> = {
+  jewellery: [
+    {
+      id: "sub-chains",
+      label: "Chains",
+      href: "/categories/chains",
+      imageSrc: "/images/categories/chains.jpg",
+      imageAlt: "925 sterling silver chains",
+    },
+    {
+      id: "sub-bangles",
+      label: "Bangles",
+      href: "/categories/bracelets",
+      imageSrc: "/images/categories/bangles.jpg",
+      imageAlt: "925 sterling silver bangles",
+    },
+    {
+      id: "sub-foot-chains",
+      label: "Foot Chains",
+      href: "/categories/anklets",
+      imageSrc: "/images/categories/foot-chains.jpg",
+      imageAlt: "925 sterling silver foot chains and anklets",
+    },
+    {
+      id: "sub-rings",
+      label: "Rings",
+      href: "/categories/rings",
+      imageSrc: "/images/categories/statement-rings.jpg",
+      imageAlt: "925 sterling silver rings",
+    },
+  ],
+  pooja: [
+    {
+      id: "sub-silver-diya",
+      label: "Silver Diya",
+      href: "/categories/pooja",
+      imageSrc: "/images/categories/pooja.jpg",
+      imageAlt: "925 pure silver diya",
+    },
+    {
+      id: "sub-silver-kalash",
+      label: "Silver Kalash",
+      href: "/categories/pooja",
+      imageSrc: "/images/categories/pooja.jpg",
+      imageAlt: "925 pure silver kalash",
+    },
+    {
+      id: "sub-pooja-thali",
+      label: "Pooja Thali",
+      href: "/categories/pooja",
+      imageSrc: "/images/categories/pooja.jpg",
+      imageAlt: "925 pure silver pooja thali",
+    },
+    {
+      id: "sub-silver-idols",
+      label: "Silver Idols",
+      href: "/categories/pooja",
+      imageSrc: "/images/categories/pooja.jpg",
+      imageAlt: "925 pure silver idols",
+    },
+  ],
+  dining: [
+    {
+      id: "sub-silver-bowls",
+      label: "Silver Bowls",
+      href: "/categories/dining",
+      imageSrc: "/images/categories/dining.jpg",
+      imageAlt: "925 pure silver bowls",
+    },
+    {
+      id: "sub-silver-glasses",
+      label: "Silver Glasses",
+      href: "/categories/dining",
+      imageSrc: "/images/categories/dining.jpg",
+      imageAlt: "925 pure silver glasses",
+    },
+    {
+      id: "sub-serving-spoons",
+      label: "Serving Spoons",
+      href: "/categories/dining",
+      imageSrc: "/images/categories/dining.jpg",
+      imageAlt: "925 pure silver serving spoons",
+    },
+    {
+      id: "sub-dinner-thali",
+      label: "Dinner Thali",
+      href: "/categories/dining",
+      imageSrc: "/images/categories/dining.jpg",
+      imageAlt: "925 pure silver dinner thali",
+    },
+  ],
+};
+
+function getCategorySubcategories(
+  item: Record<string, unknown>
+): Array<Record<string, unknown>> {
+  if (Array.isArray(item.subcategories)) {
+    return item.subcategories as Array<Record<string, unknown>>;
+  }
+  const slugKey = typeof item.slug === "string" ? item.slug.trim().toLowerCase() : "";
+  const idKey =
+    typeof item.id === "string"
+      ? item.id.trim().toLowerCase().replace(/^cat-/, "")
+      : "";
+  const labelKey = typeof item.label === "string" ? item.label.trim().toLowerCase() : "";
+  const matched =
+    DEFAULT_CATEGORY_SUBCATEGORIES[slugKey] ??
+    DEFAULT_CATEGORY_SUBCATEGORIES[idKey] ??
+    DEFAULT_CATEGORY_SUBCATEGORIES[labelKey];
+  return matched ? structuredClone(matched) : [];
 }
 
 function moveItem<T>(list: T[], index: number, delta: -1 | 1): T[] {
@@ -340,12 +454,23 @@ export function ContentManager() {
       }
 
       const targetSlug = opts?.keepStaticSlug ?? selectedStaticSlug;
-      const matchedStatic =
-        staticList.find((p) => p.slug === targetSlug) ?? staticList[0];
-      if (matchedStatic) {
-        setSelectedStaticSlug(matchedStatic.slug);
+      if (targetSlug === SITE_CONTACT_SLUG) {
+        setSelectedStaticSlug(SITE_CONTACT_SLUG);
         if (effectiveTab === "static-pages") {
-          syncDraftFromStaticPage(matchedStatic);
+          const contactBlock = list.find((b) => b.slug === SITE_CONTACT_SLUG);
+          setDraftTitle(contactBlock?.title ?? "Showroom & Grievance Contact Card");
+          setDraftPublished(contactBlock ? contactBlock.isPublished : true);
+          setDraftPayload(normalizeSiteContactPayload(contactBlock?.payload));
+          setIsDirty(false);
+        }
+      } else {
+        const matchedStatic =
+          staticList.find((p) => p.slug === targetSlug) ?? staticList[0];
+        if (matchedStatic) {
+          setSelectedStaticSlug(matchedStatic.slug);
+          if (effectiveTab === "static-pages") {
+            syncDraftFromStaticPage(matchedStatic);
+          }
         }
       }
     } catch {
@@ -420,6 +545,18 @@ export function ContentManager() {
       blocks.find((b) => b.slug === section.slug),
       section.label
     );
+    setMsg("");
+    setErr("");
+  }
+
+  function selectSiteContactCard(blockList: CmsBlock[] = blocks) {
+    const contactBlock = blockList.find((b) => b.slug === SITE_CONTACT_SLUG);
+    setTab("static-pages");
+    setSelectedStaticSlug(SITE_CONTACT_SLUG);
+    setDraftTitle(contactBlock?.title ?? "Showroom & Grievance Contact Card");
+    setDraftPublished(contactBlock ? contactBlock.isPublished : true);
+    setDraftPayload(normalizeSiteContactPayload(contactBlock?.payload));
+    setIsDirty(false);
     setMsg("");
     setErr("");
   }
@@ -699,11 +836,23 @@ export function ContentManager() {
         const defaultSectionType: CmsSectionType =
           sec.kind === "hero" || sec.kind === "feature-banner" ? "HERO_BANNER" : "EDITORIAL_STORY";
 
+        const isCategorySection = sec.kind === "categories" || sec.slug === "home-categories";
+        const payloadToSave =
+          isCategorySection && Array.isArray(draftPayload.items)
+            ? {
+                ...draftPayload,
+                items: (draftPayload.items as Array<Record<string, unknown>>).map((item) => ({
+                  ...item,
+                  subcategories: getCategorySubcategories(item),
+                })),
+              }
+            : draftPayload;
+
         const ok = await upsertBlock(
           sec.slug,
           existing?.sectionType ?? defaultSectionType,
           draftTitle.trim() || sec.label,
-          draftPayload,
+          payloadToSave,
           draftPublished
         );
         if (!ok) return;
@@ -723,6 +872,19 @@ export function ContentManager() {
         setIsDirty(false);
         setMsg(`Saved "${draftTitle || sec.label}" — live Storefront updated!`);
         await load({ keepSectionId: sec.id });
+      } else if (selectedStaticSlug === SITE_CONTACT_SLUG) {
+        const normalized = normalizeSiteContactPayload(draftPayload);
+        const ok = await upsertBlock(
+          SITE_CONTACT_SLUG,
+          "POLICY_PAGE",
+          "Showroom & Grievance Contact Card",
+          normalized,
+          true
+        );
+        if (!ok) return;
+        setIsDirty(false);
+        setMsg("Saved Showroom & Grievance Contact Card — live across all static pages!");
+        await load({ keepStaticSlug: SITE_CONTACT_SLUG, activeTab: "static-pages" });
       } else {
         const staticList = buildStaticPageList(blocks);
         const entry = staticList.find((p) => p.slug === selectedStaticSlug);
@@ -732,11 +894,19 @@ export function ContentManager() {
           entry.definition,
           entry.sectionType
         );
+        const cleanedPayload = {
+          ...normalized,
+          sections: normalized.sections.map((s) => ({
+            ...s,
+            paragraphs: s.paragraphs.map((l) => l.trim()).filter((l) => l.length > 0),
+            bullets: s.bullets.map((l) => l.trim()).filter((l) => l.length > 0),
+          })),
+        };
         const ok = await upsertBlock(
           entry.slug,
           entry.sectionType,
           draftTitle.trim() || entry.title,
-          normalized as unknown as Record<string, unknown>,
+          cleanedPayload as unknown as Record<string, unknown>,
           draftPublished
         );
         if (!ok) return;
@@ -914,14 +1084,19 @@ export function ContentManager() {
     tab === "homepage" && !activeChrome
       ? layoutSections.find((s) => s.id === selectedSectionId)
       : undefined;
+  const isEditingSiteContact =
+    tab === "static-pages" && selectedStaticSlug === SITE_CONTACT_SLUG;
+  const siteContactBlock = blocks.find((b) => b.slug === SITE_CONTACT_SLUG);
   const activeStaticPage =
-    tab === "static-pages"
+    tab === "static-pages" && !isEditingSiteContact
       ? staticPages.find((p) => p.slug === selectedStaticSlug) ?? staticPages[0]
       : undefined;
   const activeBlock =
     tab === "homepage"
       ? blocks.find((b) => b.slug === (activeChrome?.slug ?? activeSection?.slug))
-      : activeStaticPage?.block;
+      : isEditingSiteContact
+        ? siteContactBlock
+        : activeStaticPage?.block;
 
   async function persistShelfChange(
     nextPayload: Record<string, unknown>,
@@ -1781,27 +1956,25 @@ export function ContentManager() {
                           style={{ height: "auto", padding: 8 }}
                         />
                         <textarea
-                          rows={2}
+                          rows={4}
                           value={bullets.join("\n")}
                           onChange={(e) =>
                             updateArrayItem(
                               key,
                               idx,
                               "bullets",
-                              e.target.value.split("\n").filter((l) => l.length > 0)
+                              e.target.value.split("\n")
                             )
                           }
                           placeholder="Bullet points (one per line, optional)"
                           className="admin-input"
-                          style={{ height: "auto", padding: 8 }}
+                          style={{ height: "auto", padding: 8, lineHeight: 1.5, resize: "vertical" }}
                         />
                       </div>
                     );
                   }
 
-                  const subcategories = Array.isArray(obj.subcategories)
-                    ? (obj.subcategories as Array<Record<string, unknown>>)
-                    : null;
+                  const subcategories = isCategories ? getCategorySubcategories(obj) : null;
 
                   return (
                     <div
@@ -1927,7 +2100,7 @@ export function ContentManager() {
                               <div
                                 style={{
                                   display: "grid",
-                                  gridTemplateColumns: "1fr 1fr auto",
+                                  gridTemplateColumns: "1fr 1fr auto auto auto",
                                   gap: 6,
                                   alignItems: "center",
                                 }}
@@ -1954,6 +2127,28 @@ export function ContentManager() {
                                   className="admin-input"
                                   style={{ height: 32, fontSize: 12 }}
                                 />
+                                <button
+                                  type="button"
+                                  disabled={sIdx === 0}
+                                  className="admin-btn-secondary"
+                                  style={{ height: 32, padding: "0 8px", fontSize: 11 }}
+                                  onClick={() =>
+                                    updateArrayItem(key, idx, "subcategories", moveItem(subcategories, sIdx, -1))
+                                  }
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={sIdx === subcategories.length - 1}
+                                  className="admin-btn-secondary"
+                                  style={{ height: 32, padding: "0 8px", fontSize: 11 }}
+                                  onClick={() =>
+                                    updateArrayItem(key, idx, "subcategories", moveItem(subcategories, sIdx, 1))
+                                  }
+                                >
+                                  ↓
+                                </button>
                                 <button
                                   type="button"
                                   className="admin-btn-secondary"
@@ -2115,14 +2310,29 @@ export function ContentManager() {
           />
         </label>
 
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-          <input
-            type="checkbox"
-            checked={showContactCard}
-            onChange={(e) => setField("showContactCard", e.target.checked)}
-          />
-          <span>Show Showroom & Grievance Contact Card at bottom of page</span>
-        </label>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={showContactCard}
+                onChange={(e) => setField("showContactCard", e.target.checked)}
+              />
+              <span>Show Showroom & Grievance Contact Card at bottom of page</span>
+            </label>
+            <button
+              type="button"
+              className="admin-btn-outline"
+              style={{ height: 28, padding: "0 10px", fontSize: 11.5 }}
+              onClick={() => selectSiteContactCard()}
+            >
+              Edit Shared Contact Card →
+            </button>
+          </div>
+          <span style={{ fontSize: 11.5, color: "var(--admin-ink-subtle)" }}>
+            This bottom contact card is shared across all static pages (About, Guides, and Policies).
+          </span>
+        </div>
 
         {/* Subsections Editor */}
         <div
@@ -2241,7 +2451,7 @@ export function ContentManager() {
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
                 <span style={{ fontWeight: 500 }}>Paragraphs (one per line)</span>
                 <textarea
-                  rows={3}
+                  rows={4}
                   value={sub.paragraphs.join("\n")}
                   onChange={(e) => {
                     const next = [...sections];
@@ -2250,26 +2460,26 @@ export function ContentManager() {
                   }}
                   placeholder="Write one paragraph per line"
                   className="admin-input"
-                  style={{ height: "auto", padding: 8, lineHeight: 1.5 }}
+                  style={{ height: "auto", padding: 8, lineHeight: 1.5, resize: "vertical" }}
                 />
               </label>
 
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
                 <span style={{ fontWeight: 500 }}>Bullet Points (one per line, optional)</span>
                 <textarea
-                  rows={2}
+                  rows={4}
                   value={sub.bullets.join("\n")}
                   onChange={(e) => {
                     const next = [...sections];
                     next[idx] = {
                       ...sub,
-                      bullets: e.target.value.split("\n").filter((l) => l.length > 0),
+                      bullets: e.target.value.split("\n"),
                     };
                     updateSections(next);
                   }}
                   placeholder="One bullet point per line"
                   className="admin-input"
-                  style={{ height: "auto", padding: 8, lineHeight: 1.5 }}
+                  style={{ height: "auto", padding: 8, lineHeight: 1.5, resize: "vertical" }}
                 />
               </label>
 
@@ -2313,6 +2523,118 @@ export function ContentManager() {
               </div>
             </div>
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  function renderSiteContactFields() {
+    const val = (key: string) =>
+      typeof draftPayload[key] === "string" ? (draftPayload[key] as string) : "";
+
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+          <span style={{ fontWeight: 500 }}>Card Heading</span>
+          <input
+            value={val("heading")}
+            onChange={(e) => setField("heading", e.target.value)}
+            placeholder="Shri Gaajanmaa Silver — Showroom & Grievance Contact"
+            className="admin-input"
+          />
+        </label>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Legal / Trade Name</span>
+            <input
+              value={val("tradeName")}
+              onChange={(e) => setField("tradeName", e.target.value)}
+              placeholder="Shri Gaajanmaa Silver"
+              className="admin-input"
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Trade Subtitle</span>
+            <input
+              value={val("tradeSubtitle")}
+              onChange={(e) => setField("tradeSubtitle", e.target.value)}
+              placeholder="Exclusive Silver Showroom (Wholesale & Retail)"
+              className="admin-input"
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Proprietor / Grievance Officer</span>
+            <input
+              value={val("proprietor")}
+              onChange={(e) => setField("proprietor", e.target.value)}
+              placeholder="Manveer Singh Dewal"
+              className="admin-input"
+            />
+          </label>
+        </div>
+
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+          <span style={{ fontWeight: 500 }}>Showroom Address (one line per row)</span>
+          <textarea
+            rows={3}
+            value={val("address")}
+            onChange={(e) => setField("address", e.target.value)}
+            placeholder="# 10-168, Beside Kumar Shirts, Main Road,"
+            className="admin-input"
+            style={{ height: "auto", padding: 10, lineHeight: 1.5 }}
+          />
+        </label>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Primary Cell Phone</span>
+            <input
+              value={val("cellPhone")}
+              onChange={(e) => setField("cellPhone", e.target.value)}
+              placeholder="+91 93814 27180"
+              className="admin-input"
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Alternate Phone</span>
+            <input
+              value={val("altPhone")}
+              onChange={(e) => setField("altPhone", e.target.value)}
+              placeholder="+91 91826 31432"
+              className="admin-input"
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Shop Phone</span>
+            <input
+              value={val("shopPhone")}
+              onChange={(e) => setField("shopPhone", e.target.value)}
+              placeholder="+91 76010 52297"
+              className="admin-input"
+            />
+          </label>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Support Email</span>
+            <input
+              value={val("email")}
+              onChange={(e) => setField("email", e.target.value)}
+              placeholder="care@shrigaajanmaasilver.com"
+              className="admin-input"
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+            <span style={{ fontWeight: 500 }}>Social Handle</span>
+            <input
+              value={val("social")}
+              onChange={(e) => setField("social", e.target.value)}
+              placeholder="Instagram: @shreegajanmasilverpalace054"
+              className="admin-input"
+            />
+          </label>
         </div>
       </div>
     );
@@ -2927,6 +3249,49 @@ export function ContentManager() {
 
             <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
               <div style={{ fontSize: 10.5, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--admin-ink-subtle)", padding: "4px 6px 2px" }}>
+                Shared Contact Card
+              </div>
+              <button
+                type="button"
+                onClick={() => selectSiteContactCard()}
+                style={{
+                  textAlign: "left",
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  border: `1px solid ${isEditingSiteContact ? "#0b0c10" : "var(--admin-border)"}`,
+                  cursor: "pointer",
+                  background: isEditingSiteContact ? "#0b0c10" : "#fafafa",
+                  color: isEditingSiteContact ? "#ffffff" : "#18181b",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 3,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>
+                    Showroom & Grievance Contact
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      padding: "2px 6px",
+                      borderRadius: 4,
+                      background: isEditingSiteContact ? "rgba(255,255,255,0.16)" : "#e4e4e7",
+                      color: isEditingSiteContact ? "#ffffff" : "#3f3f46",
+                      flexShrink: 0,
+                    }}
+                  >
+                    Shared
+                  </span>
+                </div>
+                <div style={{ fontSize: 11, opacity: 0.72 }}>
+                  Bottom card on all static pages · site-contact
+                </div>
+              </button>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4, paddingTop: 8, borderTop: "1px solid var(--admin-border)" }}>
+              <div style={{ fontSize: 10.5, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--admin-ink-subtle)", padding: "4px 6px 2px" }}>
                 Brand & Guides ({brandStaticPages.length})
               </div>
               {brandStaticPages.map(renderStaticPageSidebarItem)}
@@ -2949,7 +3314,98 @@ export function ContentManager() {
             ) : null}
           </div>
 
-          {activeStaticPage ? (
+          {isEditingSiteContact ? (
+            <div className="admin-card" style={{ padding: 22, display: "flex", flexDirection: "column", gap: 16 }}>
+              <div
+                style={{
+                  position: "sticky",
+                  top: 0,
+                  zIndex: 10,
+                  background: "#fff",
+                  padding: "4px 0 12px",
+                  borderBottom: "1px solid var(--admin-border)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+                  <h2 style={{ margin: "0 0 3px", fontSize: 18, fontWeight: 600 }}>
+                    Showroom & Grievance Contact Card
+                  </h2>
+                  <p style={{ margin: 0, fontSize: 12, color: "var(--admin-ink-subtle)" }}>
+                    Shared bottom contact card shown on About, Silver Guide, Jewellery Care, and all Policy pages.
+                  </p>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {isDirty ? (
+                    <span className="admin-badge admin-badge-warn">Unsaved changes</span>
+                  ) : null}
+                  <a
+                    href={`${getStorefrontBaseUrl() === "/" ? "" : getStorefrontBaseUrl()}/about`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="admin-btn-outline"
+                    style={{ height: 34, padding: "0 10px", fontSize: 12, display: "inline-flex", alignItems: "center", textDecoration: "none" }}
+                  >
+                    Open /about ↗
+                  </a>
+                  {siteContactBlock ? (
+                    <button
+                      type="button"
+                      className="admin-btn-secondary"
+                      style={{ height: 34, padding: "0 10px", fontSize: 12, color: "var(--admin-danger-ink)" }}
+                      onClick={() =>
+                        void handleDeleteStaticPage({
+                          slug: SITE_CONTACT_SLUG,
+                          routePath: "/about",
+                          title: "Showroom & Grievance Contact Card",
+                          group: "brand",
+                          sectionType: "POLICY_PAGE",
+                          description: "Shared contact card",
+                          isBuiltIn: true,
+                          isSavedInDb: true,
+                          isPublished: true,
+                          block: siteContactBlock,
+                        })
+                      }
+                    >
+                      Reset Default
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={saving}
+                    className="admin-btn-primary"
+                    style={{ height: 34, padding: "0 14px", fontSize: 12.5 }}
+                    onClick={() => void handleSaveCurrent()}
+                  >
+                    {saving ? "Publishing..." : "Save & Publish Live"}
+                  </button>
+                </div>
+              </div>
+
+              {renderSiteContactFields()}
+
+              <div style={{ display: "flex", gap: 10, alignItems: "center", paddingTop: 6 }}>
+                <button
+                  type="button"
+                  disabled={saving}
+                  className="admin-btn-primary"
+                  onClick={() => void handleSaveCurrent()}
+                >
+                  {saving ? "Publishing..." : "Save & Publish Live"}
+                </button>
+                {isDirty ? (
+                  <span style={{ fontSize: 12, color: "var(--admin-ink-subtle)" }}>
+                    Remember to save your edits.
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : activeStaticPage ? (
             <div className="admin-card" style={{ padding: 22, display: "flex", flexDirection: "column", gap: 16 }}>
               <div
                 style={{

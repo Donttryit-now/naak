@@ -7,7 +7,8 @@ import {
   PairPosTerminalResponseSchema,
   PosTerminalIdentityResponseSchema,
   StoreDtoSchema,
-  StoreListResponseSchema
+  StoreListResponseSchema,
+  UpdateStoreRequestSchema
 } from "@silver/api-contracts";
 import type { AppEnv } from "../../bindings";
 import { createRequestCoreDb } from "../../db/core-client";
@@ -21,7 +22,8 @@ import {
   getAdminStores,
   issueTerminalPairingCode,
   pairPosTerminalWithCode,
-  retirePosTerminal
+  retirePosTerminal,
+  updateAdminStore
 } from "./service";
 
 export const listAdminStoresRoute = createRoute({
@@ -162,6 +164,37 @@ export function registerStoresRoutes(app: OpenAPIHono<AppEnv>): void {
       requestId: c.get("requestId")
     });
     return c.json(validateResponseContract(c, StoreDtoSchema, created), 201);
+  });
+
+  app.use(
+    "/v1/admin/stores/:storeId",
+    requireStaff({ allowedRoles: ["OWNER", "ADMIN"] })
+  );
+
+  app.patch("/v1/admin/stores/:storeId", async (c) => {
+    const staff = c.get("authStaff");
+    if (!staff) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required");
+    }
+    const storeId = c.req.param("storeId");
+    const body = UpdateStoreRequestSchema.parse(await c.req.json());
+    const db = createRequestCoreDb(c);
+    let execCtx: Pick<ExecutionContext, "waitUntil"> | undefined;
+    try {
+      execCtx = c.executionCtx;
+    } catch {
+      execCtx = undefined;
+    }
+    const updated = await updateAdminStore({
+      env: c.env,
+      db,
+      executionCtx: execCtx,
+      staff,
+      storeId,
+      input: body,
+      requestId: c.get("requestId")
+    });
+    return c.json(validateResponseContract(c, StoreDtoSchema, updated), 200);
   });
 
   app.openapi(issueTerminalPairingRoute, async (c) => {

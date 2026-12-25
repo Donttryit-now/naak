@@ -9,10 +9,13 @@ export {
 export {
   buildStaticPageList,
   BUILT_IN_STATIC_PAGES,
+  DEFAULT_SITE_CONTACT_PAYLOAD,
   getBuiltInStaticPage,
   getStaticPageRoutePath,
   isHomepageOrChromeSlug,
+  normalizeSiteContactPayload,
   normalizeStaticPagePayload,
+  SITE_CONTACT_SLUG,
 } from "./static-pages-helpers";
 export type {
   StaticPageDefinition,

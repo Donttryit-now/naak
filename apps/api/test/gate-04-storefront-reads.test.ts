@@ -162,7 +162,7 @@ describe("GATE-04 — Sub-10ms Storefront Read APIs, Keyset Cursors, ADR 0005 Pr
       ),
       fetchGet("/v1/promotions/active"),
       fetchGet("/v1/content/blocks?sectionType=HERO_BANNER"),
-      fetchGet("/v1/content/blocks/silver-purity-guide")
+      fetchGet("/v1/content/blocks/silver-guide")
     ]);
 
     const rateText = await rateRes.text();

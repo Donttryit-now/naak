@@ -6,7 +6,9 @@ import {
   ProductAvailabilityQuerySchema,
   ProductAvailabilityResponseSchema,
   RegisterTaggedPieceRequestSchema,
-  SetInventoryBalanceRequestSchema
+  SetInventoryBalanceRequestSchema,
+  TransferInventoryRequestSchema,
+  TransferInventoryResponseSchema
 } from "@silver/api-contracts";
 import type { AppEnv } from "../../bindings";
 import { createRequestCoreDb } from "../../db/core-client";
@@ -18,7 +20,8 @@ import { validateResponseContract } from "../../middleware/response-contract";
 import {
   attachPieceHallmarkRecord,
   registerAdminTaggedPiece,
-  setAdminInventoryBalance
+  setAdminInventoryBalance,
+  transferAdminInventory
 } from "./admin.service";
 import { getProductAvailabilityBySlug } from "./service";
 
@@ -117,17 +120,37 @@ export function registerInventoryRoutes(app: OpenAPIHono<AppEnv>): void {
   );
 
   app.get("/v1/admin/inventory/overview", async (c) => {
-    const [balRes, pieceRes, storesRes, varRes] = await Promise.all([
+    const [balRes, pieceCountsRes, pieceRes, storesRes, varRes] = await Promise.all([
       c.env.DB_CORE.prepare(
         `SELECT ib.id, ib.variant_id, ib.store_id, ib.available_qty, ib.reserved_qty,
-                ib.quarantine_qty, pv.sku_code, pv.title AS variant_title, pv.size_label,
-                p.title AS product_title, p.purity, p.inventory_mode, s.code AS store_code,
-                s.name AS store_name
+                ib.quarantine_qty, ib.updated_at_ms, pv.sku_code, pv.title AS variant_title,
+                pv.size_label, p.slug AS product_slug, p.title AS product_title,
+                p.purity, p.status AS product_status, p.inventory_mode,
+                s.code AS store_code, s.name AS store_name,
+                s.is_online_warehouse, s.is_active AS store_is_active
          FROM inventory_balances ib
          JOIN product_variants pv ON pv.id = ib.variant_id
          JOIN products p ON p.id = pv.product_id
          JOIN stores s ON s.id = ib.store_id
          ORDER BY p.title ASC, s.name ASC`
+      ).all<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT pc.variant_id, pc.store_id,
+                SUM(CASE WHEN pc.status = 'available' THEN 1 ELSE 0 END) AS available_cnt,
+                SUM(CASE WHEN pc.status = 'reserved' THEN 1 ELSE 0 END) AS reserved_cnt,
+                SUM(CASE WHEN pc.status = 'returned_quarantine' THEN 1 ELSE 0 END) AS quarantine_cnt,
+                SUM(CASE WHEN pc.status = 'sold' THEN 1 ELSE 0 END) AS sold_cnt,
+                pv.sku_code, pv.title AS variant_title, pv.size_label,
+                p.slug AS product_slug, p.title AS product_title,
+                p.purity, p.status AS product_status, p.inventory_mode,
+                s.code AS store_code, s.name AS store_name,
+                s.is_online_warehouse, s.is_active AS store_is_active,
+                MAX(pc.updated_at_ms) AS updated_at_ms
+         FROM pieces pc
+         JOIN product_variants pv ON pv.id = pc.variant_id
+         JOIN products p ON p.id = pv.product_id
+         JOIN stores s ON s.id = pc.store_id
+         GROUP BY pc.variant_id, pc.store_id`
       ).all<Record<string, unknown>>(),
       c.env.DB_CORE.prepare(
         `SELECT pc.id, pc.barcode_tag, pc.product_id, pc.variant_id, pc.store_id, pc.purity,
@@ -143,20 +166,118 @@ export function registerInventoryRoutes(app: OpenAPIHono<AppEnv>): void {
          ORDER BY pc.created_at_ms DESC LIMIT 100`
       ).all<Record<string, unknown>>(),
       c.env.DB_CORE.prepare(
-        `SELECT id, code, name, is_online_warehouse, is_pos_enabled, is_active FROM stores ORDER BY name ASC`
+        `SELECT id, code, name, gstin, state_code, pincode, address_json,
+                is_online_warehouse, is_pos_enabled, is_active
+         FROM stores ORDER BY name ASC`
       ).all<Record<string, unknown>>(),
       c.env.DB_CORE.prepare(
-        `SELECT pv.id, pv.product_id, pv.sku_code, pv.title, pv.size_label, p.title AS product_title, p.purity
+        `SELECT pv.id, pv.product_id, pv.sku_code, pv.title, pv.size_label,
+                p.slug AS product_slug, p.title AS product_title, p.purity,
+                p.status AS product_status, p.inventory_mode
          FROM product_variants pv JOIN products p ON p.id = pv.product_id
          ORDER BY p.title ASC, pv.sort_order ASC`
       ).all<Record<string, unknown>>()
     ]);
+
+    // Reconcile TAGGED_PIECE rows with live authoritative counts from `pieces`
+    const pieceMap = new Map<string, Record<string, unknown>>();
+    for (const row of pieceCountsRes.results) {
+      pieceMap.set(`${String(row.variant_id)}::${String(row.store_id)}`, row);
+    }
+
+    const seenTaggedKeys = new Set<string>();
+    const balances = balRes.results.map((bal) => {
+      if (bal.inventory_mode !== "TAGGED_PIECE") {
+        return bal;
+      }
+      const key = `${String(bal.variant_id)}::${String(bal.store_id)}`;
+      seenTaggedKeys.add(key);
+      const pc = pieceMap.get(key);
+      return {
+        ...bal,
+        available_qty: Number(pc?.available_cnt ?? 0),
+        reserved_qty: Number(pc?.reserved_cnt ?? 0),
+        quarantine_qty: Number(pc?.quarantine_cnt ?? 0),
+        sold_qty: Number(pc?.sold_cnt ?? 0),
+        updated_at_ms: Number(pc?.updated_at_ms ?? bal.updated_at_ms ?? 0)
+      };
+    });
+
+    for (const [key, pc] of pieceMap.entries()) {
+      if (seenTaggedKeys.has(key) || pc.inventory_mode !== "TAGGED_PIECE") {
+        continue;
+      }
+      balances.push({
+        id: `pcbal_${String(pc.variant_id)}_${String(pc.store_id)}`,
+        variant_id: pc.variant_id,
+        store_id: pc.store_id,
+        available_qty: Number(pc.available_cnt ?? 0),
+        reserved_qty: Number(pc.reserved_cnt ?? 0),
+        quarantine_qty: Number(pc.quarantine_cnt ?? 0),
+        sold_qty: Number(pc.sold_cnt ?? 0),
+        updated_at_ms: Number(pc.updated_at_ms ?? 0),
+        sku_code: pc.sku_code,
+        variant_title: pc.variant_title,
+        size_label: pc.size_label,
+        product_slug: pc.product_slug,
+        product_title: pc.product_title,
+        purity: pc.purity,
+        product_status: pc.product_status,
+        inventory_mode: pc.inventory_mode,
+        store_code: pc.store_code,
+        store_name: pc.store_name,
+        is_online_warehouse: pc.is_online_warehouse,
+        store_is_active: pc.store_is_active
+      });
+    }
+
+    balances.sort((a, b) => {
+      const pCmp = String(a.product_title).localeCompare(String(b.product_title));
+      if (pCmp !== 0) return pCmp;
+      return String(a.store_name).localeCompare(String(b.store_name));
+    });
+
+    c.header("Cache-Control", "private, no-store");
     return c.json({
-      balances: balRes.results,
+      balances,
       pieces: pieceRes.results,
       stores: storesRes.results,
       variants: varRes.results
     }, 200);
+  });
+
+  app.use(
+    "/v1/admin/inventory/transfer",
+    requireStaff({
+      allowedRoles: ["OWNER", "ADMIN", "CATALOGUE_MANAGER"]
+    })
+  );
+
+  app.post("/v1/admin/inventory/transfer", async (c) => {
+    const staff = c.get("authStaff");
+    if (!staff) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required");
+    }
+    const body = TransferInventoryRequestSchema.parse(await c.req.json());
+    const db = createRequestCoreDb(c);
+    let execCtx: Pick<ExecutionContext, "waitUntil"> | undefined;
+    try {
+      execCtx = c.executionCtx;
+    } catch {
+      execCtx = undefined;
+    }
+    const transferred = await transferAdminInventory({
+      env: c.env,
+      db,
+      executionCtx: execCtx,
+      staff,
+      input: body,
+      requestId: c.get("requestId")
+    });
+    return c.json(
+      validateResponseContract(c, TransferInventoryResponseSchema, transferred),
+      200
+    );
   });
 
   app.use(

@@ -17,6 +17,24 @@ export type PublicPromotionRow = Pick<
   | "endsAtMs"
 >;
 
+export type CheckoutPromotionRow = Pick<
+  typeof promotions.$inferSelect,
+  | "id"
+  | "code"
+  | "title"
+  | "discountKind"
+  | "discountValue"
+  | "minOrderPaise"
+  | "maxDiscountPaise"
+  | "usageLimitTotal"
+  | "usageLimitPerCustomer"
+  | "usageCount"
+  | "visibility"
+  | "allowedEmailsJson"
+  | "startsAtMs"
+  | "endsAtMs"
+>;
+
 export async function listActivePromotionsInWindow(
   db: CoreDb,
   nowMs: number
@@ -38,6 +56,7 @@ export async function listActivePromotionsInWindow(
     .from(promotions)
     .where(
       and(
+        eq(promotions.visibility, "PUBLIC"),
         eq(promotions.isActive, 1),
         lte(promotions.startsAtMs, nowMs),
         or(isNull(promotions.endsAtMs), gt(promotions.endsAtMs, nowMs))
@@ -45,4 +64,37 @@ export async function listActivePromotionsInWindow(
     )
     .orderBy(desc(promotions.startsAtMs))
     .limit(25);
+}
+
+export async function listAllActivePromotionsInWindow(
+  db: CoreDb,
+  nowMs: number
+): Promise<CheckoutPromotionRow[]> {
+  return db
+    .select({
+      id: promotions.id,
+      code: promotions.code,
+      title: promotions.title,
+      discountKind: promotions.discountKind,
+      discountValue: promotions.discountValue,
+      minOrderPaise: promotions.minOrderPaise,
+      maxDiscountPaise: promotions.maxDiscountPaise,
+      usageLimitTotal: promotions.usageLimitTotal,
+      usageLimitPerCustomer: promotions.usageLimitPerCustomer,
+      usageCount: promotions.usageCount,
+      visibility: promotions.visibility,
+      allowedEmailsJson: promotions.allowedEmailsJson,
+      startsAtMs: promotions.startsAtMs,
+      endsAtMs: promotions.endsAtMs
+    })
+    .from(promotions)
+    .where(
+      and(
+        eq(promotions.isActive, 1),
+        lte(promotions.startsAtMs, nowMs),
+        or(isNull(promotions.endsAtMs), gt(promotions.endsAtMs, nowMs))
+      )
+    )
+    .orderBy(desc(promotions.startsAtMs))
+    .limit(100);
 }

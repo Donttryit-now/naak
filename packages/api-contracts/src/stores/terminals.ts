@@ -49,6 +49,22 @@ export const CreateStoreRequestSchema = z.strictObject({
 
 export type CreateStoreRequest = z.infer<typeof CreateStoreRequestSchema>;
 
+export const UpdateStoreRequestSchema = z.strictObject({
+  name: z.string().min(2).max(120).optional(),
+  gstin: z
+    .string()
+    .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/)
+    .optional(),
+  stateCode: z.string().regex(/^[0-9]{2}$/).optional(),
+  pincode: z.string().regex(/^[1-9][0-9]{5}$/).optional(),
+  address: StoreAddressSchema.optional(),
+  isOnlineWarehouse: z.boolean().optional(),
+  isPosEnabled: z.boolean().optional(),
+  isActive: z.boolean().optional()
+});
+
+export type UpdateStoreRequest = z.infer<typeof UpdateStoreRequestSchema>;
+
 export const CreateTerminalPairingRequestSchema = z.strictObject({
   terminalCode: z
     .string()

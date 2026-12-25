@@ -5,10 +5,13 @@ import {
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  ActivePromotionsResponseSchema,
   AdminIbjaRateLockResponseSchema,
   AdminProductMutationResponseSchema,
   AdminTaggedPieceDtoSchema,
   AuditChainVerifyResponseSchema,
+  CheckoutEligiblePromotionsResponseSchema,
+  CheckoutSessionResponseSchema,
   CurrentMetalRateResponseSchema,
   MediaUploadUrlResponseSchema,
   ProductAvailabilityResponseSchema,
@@ -17,6 +20,13 @@ import {
   TaxScheduleDtoSchema,
   WireApiErrorSchema
 } from "@silver/api-contracts";
+import {
+  computeActiveBlindIndex,
+  encryptPii,
+  loadKeyring,
+  signJwt
+} from "../src/lib/crypto-keyring";
+import { customerFieldAad } from "../src/modules/customers/mapper";
 import {
   authenticateOpsStaff,
   runCatalogueCsvImport,
@@ -502,5 +512,234 @@ describe("GATE-06 — Admin Writes (Catalogue, Pricing IBJA Lock, Barcoded Piece
     );
     expect(auditReport.valid).toBe(true);
     expect(auditReport.checkedRows).toBeGreaterThanOrEqual(10);
+  });
+
+  it("enforces PUBLIC vs PRIVATE email-locked promotions across /active, /available, checkout, and DELETE", async () => {
+    const ownerToken = await loginStaffToken("owner@silverstore.in", "OwnerSilver#2026!");
+    const ownerHeaders = {
+      Authorization: `Bearer ${ownerToken}`,
+      "Content-Type": "application/json"
+    };
+
+    // 1. Private coupon without emails is rejected (400)
+    const emptyEmailsRes = await callWorker("/v1/admin/promotions", {
+      method: "POST",
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        code: "BADPRIV925",
+        title: "Missing Emails",
+        discountKind: "FLAT_PAISE",
+        discountValue: 10000,
+        minOrderPaise: 0,
+        visibility: "PRIVATE",
+        allowedEmails: []
+      })
+    });
+    expect(emptyEmailsRes.status).toBe(400);
+
+    // 2. Create PRIVATE coupon locked to vip@example.com
+    const createPrivRes = await callWorker("/v1/admin/promotions", {
+      method: "POST",
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        code: "VIPONLY925",
+        title: "VIP Exclusive Flat ₹250 Off",
+        discountKind: "FLAT_PAISE",
+        discountValue: 25000,
+        minOrderPaise: 0,
+        usageLimitPerCustomer: 1,
+        visibility: "PRIVATE",
+        allowedEmails: ["  VIP@Example.com ", "vip@example.com"]
+      })
+    });
+    expect(createPrivRes.status).toBe(201);
+    const createdPriv = (await createPrivRes.json()) as { id: string; code: string };
+    expect(createdPriv.code).toBe("VIPONLY925");
+
+    // 3. Duplicate code is rejected cleanly (409)
+    const dupRes = await callWorker("/v1/admin/promotions", {
+      method: "POST",
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        code: "VIPONLY925",
+        title: "Duplicate",
+        discountKind: "FLAT_PAISE",
+        discountValue: 10000,
+        visibility: "PUBLIC"
+      })
+    });
+    expect(dupRes.status).toBe(409);
+
+    // 4. Hidden from public /v1/promotions/active
+    const publicRes = await callWorker("/v1/promotions/active");
+    expect(publicRes.status).toBe(200);
+    const publicPromos = ActivePromotionsResponseSchema.parse(await publicRes.json());
+    expect(publicPromos.items.some((p) => p.code === "VIPONLY925")).toBe(false);
+
+    // 5. Seed two real customers (VIP vs other) and test /available + checkout enforcement
+    const keyring = await loadKeyring(testEnv.KEYRING_JSON);
+    const nowMs = Date.now();
+    const seedCustomer = async (id: string, phone: string, email: string) => {
+      const [phoneHash, emailHash, phoneEnc, emailEnc, fullNameEnc] = await Promise.all([
+        computeActiveBlindIndex(keyring, "phone", phone),
+        computeActiveBlindIndex(keyring, "email", email.toLowerCase()),
+        encryptPii(keyring, phone, customerFieldAad(id, "phone")),
+        encryptPii(keyring, email.toLowerCase(), customerFieldAad(id, "email")),
+        encryptPii(keyring, id, customerFieldAad(id, "full_name"))
+      ]);
+      await testEnv.DB_CORE.prepare(
+        `INSERT INTO customers (id, phone_hash, email_hash, phone_enc, email_enc, full_name_enc, pan_enc, password_hash, is_active, created_at_ms, updated_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 1, ?, ?)`
+      )
+        .bind(id, phoneHash, emailHash, phoneEnc, emailEnc, fullNameEnc, nowMs, nowMs)
+        .run();
+      return signJwt(keyring, {
+        sub: id,
+        aud: "silver:customer",
+        role: "CUSTOMER",
+        ttlSeconds: 3600
+      });
+    };
+
+    const vipToken = await seedCustomer("cust_vip_promo", "+919000011111", "vip@example.com");
+    const otherToken = await seedCustomer("cust_other_promo", "+919000022222", "other@example.com");
+
+    // /v1/promotions/available returns VIPONLY925 ONLY to vip@example.com (never leaking allowedEmails)
+    const vipAvailRes = await callWorker("/v1/promotions/available", {
+      headers: { Authorization: `Bearer ${vipToken}` }
+    });
+    expect(vipAvailRes.status).toBe(200);
+    const vipAvail = CheckoutEligiblePromotionsResponseSchema.parse(await vipAvailRes.json());
+    expect(vipAvail.items.some((p) => p.code === "VIPONLY925" && p.visibility === "PRIVATE")).toBe(true);
+
+    const otherAvailRes = await callWorker("/v1/promotions/available", {
+      headers: { Authorization: `Bearer ${otherToken}` }
+    });
+    expect(otherAvailRes.status).toBe(200);
+    const otherAvail = CheckoutEligiblePromotionsResponseSchema.parse(await otherAvailRes.json());
+    expect(otherAvail.items.some((p) => p.code === "VIPONLY925")).toBe(false);
+
+    // Add an in-stock SKU item to both carts and create checkout sessions
+    const skuRes = await callWorker("/v1/catalogue/products?limit=24");
+    const skuData = ProductCardPageResponseSchema.parse(await skuRes.json());
+    const ringProduct = skuData.items.find((i) => i.slug === "aria-rhodium-925-solitaire-ring");
+    expect(ringProduct).toBeTruthy();
+
+    const applyAndCheck = async (token: string) => {
+      const addRes = await callWorker("/v1/cart/items", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ variantId: "var_aria_ring_12", quantity: 1 })
+      });
+      expect(addRes.status).toBe(200);
+
+      const sessRes = await callWorker("/v1/checkout/sessions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      expect(sessRes.status).toBe(201);
+      const sess = CheckoutSessionResponseSchema.parse(await sessRes.json());
+
+      const putRes = await callWorker(`/v1/checkout/sessions/${sess.id}`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ couponCode: "VIPONLY925" })
+      });
+      expect(putRes.status).toBe(200);
+      return CheckoutSessionResponseSchema.parse(await putRes.json());
+    };
+
+    const vipSession = await applyAndCheck(vipToken);
+    expect(vipSession.breakdown.promotion?.applied).toBe(true);
+    expect(vipSession.breakdown.discountTotal.amountMinor).toBe(25000);
+
+    const otherSession = await applyAndCheck(otherToken);
+    expect(otherSession.breakdown.promotion?.applied).toBe(false);
+    expect(otherSession.breakdown.promotion?.reason).toBe("NOT_ELIGIBLE");
+    expect(otherSession.breakdown.discountTotal.amountMinor).toBe(0);
+
+    // 6. Unused promotion can be deleted
+    const delRes = await callWorker(`/v1/admin/promotions/${createdPriv.id}`, {
+      method: "DELETE",
+      headers: ownerHeaders
+    });
+    expect(delRes.status).toBe(200);
+  });
+
+  it("reconciles TAGGED_PIECE stock live, blocks manual flat override, transfers SKU stock atomically, and updates stores", async () => {
+    const ownerToken = await loginStaffToken("owner@silverstore.in", "OwnerSilver#2026!");
+    const ownerHeaders = {
+      Authorization: `Bearer ${ownerToken}`,
+      "Content-Type": "application/json"
+    };
+
+    // 1. Manual balance override on TAGGED_PIECE variant is blocked (422)
+    const taggedOverride = await callWorker("/v1/admin/inventory/balances", {
+      method: "POST",
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        variantId: "var_nakshi_std",
+        storeId: "store_blr_online",
+        availableQty: 99
+      })
+    });
+    expect(taggedOverride.status).toBe(422);
+
+    // 2. Transfer 3 units of SKU_QUANTITY ring from online warehouse (15) to flagship (8)
+    const trRes = await callWorker("/v1/admin/inventory/transfer", {
+      method: "POST",
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        variantId: "var_aria_ring_12",
+        fromStoreId: "store_blr_online",
+        toStoreId: "store_blr_flagship",
+        quantity: 3
+      })
+    });
+    expect(trRes.status).toBe(200);
+    const tr = (await trRes.json()) as { fromAvailableQty: number; toAvailableQty: number };
+    expect(tr.fromAvailableQty).toBe(12);
+    expect(tr.toAvailableQty).toBe(11);
+
+    // 3. Overview reflects live transferred balances + authoritative TAGGED_PIECE count
+    const ovRes = await callWorker("/v1/admin/inventory/overview", {
+      headers: ownerHeaders
+    });
+    expect(ovRes.status).toBe(200);
+    const ov = (await ovRes.json()) as {
+      balances: Array<{
+        variant_id: string;
+        store_id: string;
+        available_qty: number;
+        inventory_mode: string;
+      }>;
+    };
+    const onlineRing = ov.balances.find(
+      (b) => b.variant_id === "var_aria_ring_12" && b.store_id === "store_blr_online"
+    );
+    const flagshipRing = ov.balances.find(
+      (b) => b.variant_id === "var_aria_ring_12" && b.store_id === "store_blr_flagship"
+    );
+    expect(onlineRing?.available_qty).toBe(12);
+    expect(flagshipRing?.available_qty).toBe(11);
+
+    const taggedRow = ov.balances.find(
+      (b) => b.variant_id === "var_nakshi_std" && b.store_id === "store_blr_online"
+    );
+    expect(taggedRow?.inventory_mode).toBe("TAGGED_PIECE");
+    expect(taggedRow?.available_qty).toBeGreaterThanOrEqual(2);
+
+    // 4. PATCH store updates details cleanly
+    const patchStoreRes = await callWorker("/v1/admin/stores/store_blr_flagship", {
+      method: "PATCH",
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        name: "Shri Gaajanmaa Flagship Showroom"
+      })
+    });
+    expect(patchStoreRes.status).toBe(200);
+    const patchedStore = (await patchStoreRes.json()) as { name: string };
+    expect(patchedStore.name).toBe("Shri Gaajanmaa Flagship Showroom");
   });
 });

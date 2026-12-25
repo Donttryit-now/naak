@@ -5,6 +5,8 @@ export type PromotionDiscountKind =
   | "PERCENT_BPS"
   | "MAKING_CHARGE_PERCENT_BPS";
 
+export type PromotionVisibility = "PUBLIC" | "PRIVATE";
+
 export type CmsSectionType =
   | "HERO_BANNER"
   | "PURITY_GUIDE"
@@ -40,14 +42,20 @@ export const promotions = sqliteTable(
     minOrderPaise: integer("min_order_paise").notNull().default(0),
     maxDiscountPaise: integer("max_discount_paise"),
     usageLimitTotal: integer("usage_limit_total"),
+    usageLimitPerCustomer: integer("usage_limit_per_customer"),
     usageCount: integer("usage_count").notNull().default(0),
+    visibility: text("visibility").$type<PromotionVisibility>().notNull().default("PUBLIC"),
+    allowedEmailsJson: text("allowed_emails_json").notNull().default("[]"),
     startsAtMs: integer("starts_at_ms").notNull(),
     endsAtMs: integer("ends_at_ms"),
     isActive: integer("is_active").notNull().default(1),
     createdAtMs: integer("created_at_ms").notNull(),
     updatedAtMs: integer("updated_at_ms").notNull()
   },
-  (t) => [index("idx_promotions_active_starts").on(t.isActive, t.startsAtMs)]
+  (t) => [
+    index("idx_promotions_active_starts").on(t.isActive, t.startsAtMs),
+    index("idx_promotions_visibility_active").on(t.visibility, t.isActive, t.startsAtMs)
+  ]
 );
 
 export const cmsContentBlocks = sqliteTable(

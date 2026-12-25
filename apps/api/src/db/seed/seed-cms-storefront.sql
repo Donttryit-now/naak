@@ -158,4 +158,13 @@ INSERT OR IGNORE INTO cms_content_blocks (
   '{"brandName":"SHRI GAAJANMAA SILVER","brandNote":"Exclusive Silver Showroom · # 10-168, Gopalapatnam, Visakhapatnam - 530027 · +91 93814 27180 · care@shrigaajanmaasilver.com","legalText":"© 2026 Shri Gaajanmaa Silver. All rights reserved.","purityText":"925 Sterling Silver · Hallmarked","columns":[{"id":"col-shop","heading":"Shop","links":[{"label":"Collections","href":"/collections/all"},{"label":"Categories","href":"/categories/all"},{"label":"Best Sellers","href":"/collections/best-sellers"},{"label":"New Arrivals","href":"/collections/new-arrivals"}]},{"id":"col-guide","heading":"Guide","links":[{"label":"Silver Guide","href":"/silver-guide"},{"label":"Jewellery Care","href":"/jewellery-care"},{"label":"About Us","href":"/about"}]},{"id":"col-policies","heading":"Policies","links":[{"label":"Shipping & Delivery","href":"/policies/shipping"},{"label":"Returns & Exchange","href":"/policies/returns"},{"label":"Privacy Policy","href":"/policies/privacy"},{"label":"Terms of Service","href":"/policies/terms"}]}]}',
   1,
   1767225600000
+),
+(
+  'cms_site_contact',
+  'site-contact',
+  'POLICY_PAGE',
+  'Showroom & Grievance Contact Card',
+  '{"heading":"Shri Gaajanmaa Silver — Showroom & Grievance Contact","tradeName":"Shri Gaajanmaa Silver","tradeSubtitle":"Exclusive Silver Showroom (Wholesale & Retail)","proprietor":"Manveer Singh Dewal","address":"# 10-168, Beside Kumar Shirts, Main Road,\nGopalapatnam, Visakhapatnam - 530027,\nAndhra Pradesh, India","cellPhone":"+91 93814 27180","altPhone":"+91 91826 31432","shopPhone":"+91 76010 52297","email":"care@shrigaajanmaasilver.com","social":"Instagram: @shreegajanmasilverpalace054"}',
+  1,
+  1767225600000
 );
