@@ -8,6 +8,8 @@ export interface AuditKeysetFilter {
   readonly limitPlusOne: number;
   readonly entityType?: string;
   readonly entityId?: string;
+  readonly action?: string;
+  readonly actorType?: "STAFF" | "SYSTEM" | "TERMINAL";
   readonly beforeSeq?: number;
 }
 
@@ -21,6 +23,12 @@ export async function listAuditLogsKeyset(
   }
   if (filter.entityId) {
     conditions.push(eq(auditLogs.entityId, filter.entityId));
+  }
+  if (filter.action) {
+    conditions.push(eq(auditLogs.action, filter.action));
+  }
+  if (filter.actorType) {
+    conditions.push(eq(auditLogs.actorType, filter.actorType));
   }
   if (filter.beforeSeq !== undefined) {
     conditions.push(lt(auditLogs.seq, filter.beforeSeq));

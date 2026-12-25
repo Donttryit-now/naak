@@ -25,7 +25,7 @@ import { appendAuditLog } from "../../lib/audit-chain";
 import { decryptPii, loadKeyring } from "../../lib/crypto-keyring";
 import { AppError } from "../../lib/errors";
 import { writeSecurityEvent } from "../../lib/security-events";
-import { resolveSystemFlags } from "../../lib/system-flags";
+import { loadEffectiveSystemFlags } from "../../lib/system-flags";
 import { decryptCustomerProfile } from "../customers/mapper";
 import { findCustomerById } from "../customers/repository";
 import {
@@ -117,7 +117,7 @@ export async function checkShippingServiceability(args: {
     return mapUnserviceablePincode(args.query.pincode, maxCodOrderPaise, pin);
   }
 
-  const flags = resolveSystemFlags(args.env);
+  const flags = await loadEffectiveSystemFlags(args.env);
   let codBlockedReason: CodBlockedReason | null = null;
 
   if (!flags.codGlobalEnabled) {

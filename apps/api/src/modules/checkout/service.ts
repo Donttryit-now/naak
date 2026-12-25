@@ -26,7 +26,10 @@ import { encryptPii, loadKeyring, type ParsedKeyring } from "../../lib/crypto-ke
 import { AppError } from "../../lib/errors";
 import { executeIdempotent } from "../../lib/idempotency";
 import { writeSecurityEvent } from "../../lib/security-events";
-import { assertCheckoutEnabled, resolveSystemFlags } from "../../lib/system-flags";
+import {
+  assertCheckoutEnabled,
+  loadEffectiveSystemFlags
+} from "../../lib/system-flags";
 import {
   findCartByCustomerId,
   listHydratedCartLines
@@ -297,7 +300,7 @@ async function computeCheckoutReadiness(args: {
   readonly maskedPan: string | null;
   readonly quote: PricingQuoteResponse;
 }): Promise<CheckoutReadinessDto> {
-  const flags = resolveSystemFlags(args.env);
+  const flags = await loadEffectiveSystemFlags(args.env);
   const maxCodOrderPaise = resolveMaxCodOrderPaise(args.env);
   const missing: CheckoutRequirementDto[] = [];
 
@@ -396,7 +399,7 @@ export async function createCheckoutSession(args: {
   readonly input: CreateCheckoutSessionRequest;
   readonly nowMs?: number;
 }): Promise<CheckoutSessionResponse> {
-  assertCheckoutEnabled(resolveSystemFlags(args.env));
+  assertCheckoutEnabled(await loadEffectiveSystemFlags(args.env));
   const nowMs = args.nowMs ?? Date.now();
 
   const customer = await findCustomerById(args.db, args.customerId);
@@ -617,7 +620,7 @@ export async function updateCheckoutSession(args: {
   readonly input: UpdateCheckoutSessionRequest;
   readonly nowMs?: number;
 }): Promise<CheckoutSessionResponse> {
-  assertCheckoutEnabled(resolveSystemFlags(args.env));
+  assertCheckoutEnabled(await loadEffectiveSystemFlags(args.env));
   const nowMs = args.nowMs ?? Date.now();
 
   const session = await findCheckoutSessionByIdForCustomer(
@@ -840,7 +843,7 @@ export async function initiateCheckoutPayment(args: {
   statusCode: 200 | 201;
   body: InitiateCheckoutPaymentResponse;
 }> {
-  assertCheckoutEnabled(resolveSystemFlags(args.env));
+  assertCheckoutEnabled(await loadEffectiveSystemFlags(args.env));
   const nowMs = args.nowMs ?? Date.now();
 
   const result = await executeIdempotent<InitiateCheckoutPaymentResponse>({

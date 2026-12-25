@@ -154,6 +154,8 @@ export function listAuditLogs(
   if (query.cursor) params.set("cursor", query.cursor);
   if (query.entityType) params.set("entityType", query.entityType);
   if (query.entityId) params.set("entityId", query.entityId);
+  if (query.action) params.set("action", query.action);
+  if (query.actorType) params.set("actorType", query.actorType);
   const qs = params.toString();
   return apiRequest<AuditLogPageResponse>(
     `/v1/admin/audit/logs${qs ? `?${qs}` : ""}`,

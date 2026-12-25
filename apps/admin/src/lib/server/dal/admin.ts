@@ -20,7 +20,8 @@ import type {
   RequestMediaUploadUrl,
   SetInventoryBalanceRequest,
 } from "@silver/api-contracts";
-import { createAdminApiConfig } from "../../config/api";
+import type { AdminDashboardOverviewData } from "../../../features/dashboard/types";
+import { adminServerFetch, createAdminApiConfig } from "../../config/api";
 import { verifySession } from "../auth/session";
 
 async function requireStaffToken(): Promise<string> {
@@ -29,6 +30,25 @@ async function requireStaffToken(): Promise<string> {
     throw new Error("UNAUTHORIZED");
   }
   return session.accessToken;
+}
+
+export async function fetchOperationsOverviewAuthorized(): Promise<AdminDashboardOverviewData | null> {
+  const accessToken = await requireStaffToken();
+  try {
+    const res = await adminServerFetch("/v1/admin/dashboard/overview", {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "X-Surface": "admin",
+      },
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      return null;
+    }
+    return (await res.json()) as AdminDashboardOverviewData;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchDashboardOverview() {

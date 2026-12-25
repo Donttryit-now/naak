@@ -7,7 +7,7 @@ import {
 } from "@silver/api-contracts";
 import type { AppEnv } from "./bindings";
 import { loadKeyring } from "./lib/crypto-keyring";
-import { resolveSystemFlags } from "./lib/system-flags";
+import { loadEffectiveSystemFlags } from "./lib/system-flags";
 import {
   apiErrorHandler,
   apiNotFoundHandler,
@@ -103,7 +103,7 @@ export function createApp(): OpenAPIHono<AppEnv> {
     c: Parameters<Parameters<typeof app.openapi<typeof healthRoute>>[1]>[0]
   ) => {
     const keyring = await loadKeyring(c.env.KEYRING_JSON);
-    const flags = resolveSystemFlags(c.env);
+    const flags = await loadEffectiveSystemFlags(c.env);
     const payload: HealthResponse = {
       status: flags.maintenanceMode ? "maintenance" : "ok",
       service: "silver-jewellery-api",

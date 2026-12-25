@@ -1,12 +1,6 @@
-import { NextResponse } from "next/server";
-import { adminBffErrorResponse } from "@/lib/server/auth/bff";
-import { verifyAuditChainAuthorized } from "@/lib/server/dal/admin";
+import { NextRequest } from "next/server";
+import { adminApiProxy } from "@/lib/server/auth/proxy";
 
-export async function GET() {
-  try {
-    const res = await verifyAuditChainAuthorized();
-    return NextResponse.json(res, { status: 200 });
-  } catch (error) {
-    return adminBffErrorResponse(error);
-  }
+export async function GET(req: NextRequest) {
+  return adminApiProxy(req, "/v1/admin/audit/verify", { method: "GET" });
 }

@@ -64,6 +64,17 @@ function formatInrPaise(amountMinor: number): string {
     .replace(/\.00$/, "");
 }
 
+function sanitizePincodeInput(value: string): string {
+  return value.replace(/\D/g, "").slice(0, 6);
+}
+
+function normalizePrefillPhone(phone: string | null | undefined): string {
+  if (!phone) return "";
+  const trimmed = phone.trim();
+  if (!trimmed || trimmed.startsWith("email:")) return "";
+  return trimmed;
+}
+
 type RazorpaySuccessResponse = {
   razorpay_order_id: string;
   razorpay_payment_id: string;
@@ -204,8 +215,9 @@ export function CheckoutSection() {
       if (authData.customer?.fullName && !recipientName) {
         setRecipientName(authData.customer.fullName);
       }
-      if (authData.customer?.phone && !recipientPhone) {
-        setRecipientPhone(authData.customer.phone);
+      const prefillPhone = normalizePrefillPhone(authData.customer?.phone);
+      if (prefillPhone && !recipientPhone) {
+        setRecipientPhone(prefillPhone);
       }
 
       const sessRes = await fetch("/api/storefront/checkout/sessions", {
@@ -231,9 +243,9 @@ export function CheckoutSection() {
       if (sessData.shippingAddress) {
         setLabel(sessData.shippingAddress.label);
         setRecipientName(sessData.shippingAddress.recipientName);
-        setRecipientPhone(sessData.shippingAddress.recipientPhone);
+        setRecipientPhone(normalizePrefillPhone(sessData.shippingAddress.recipientPhone));
         setLine1(sessData.shippingAddress.line1);
-        setPincode(sessData.shippingAddress.pincode);
+        setPincode(sanitizePincodeInput(sessData.shippingAddress.pincode));
       }
       void loadAvailableOffers();
     } catch {
@@ -565,6 +577,8 @@ export function CheckoutSection() {
                 <span>Mobile (+91)</span>
                 <input
                   required
+                  type="tel"
+                  inputMode="tel"
                   value={recipientPhone}
                   onChange={(e) => setRecipientPhone(e.target.value)}
                   placeholder="9876543210"
@@ -586,9 +600,15 @@ export function CheckoutSection() {
                 <div className={styles.inlineRow}>
                   <input
                     required
-                    maxLength={6}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    placeholder="500084"
                     value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
+                    onChange={(e) => {
+                      setPincode(sanitizePincodeInput(e.target.value));
+                      setServiceability(null);
+                    }}
                     className={styles.input}
                   />
                   <button

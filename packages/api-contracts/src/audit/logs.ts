@@ -5,7 +5,9 @@ export const AuditLogQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(24),
   cursor: z.string().min(1).max(512).optional(),
   entityType: z.string().min(1).max(64).optional(),
-  entityId: z.string().min(1).max(96).optional()
+  entityId: z.string().min(1).max(96).optional(),
+  action: z.string().min(1).max(80).optional(),
+  actorType: z.enum(["STAFF", "SYSTEM", "TERMINAL"]).optional()
 });
 
 export type AuditLogQuery = z.infer<typeof AuditLogQuerySchema>;
