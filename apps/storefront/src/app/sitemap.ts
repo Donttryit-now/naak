@@ -25,6 +25,7 @@ const STATIC_ROUTES: ReadonlyArray<{
   { path: "/categories/housewarming", changeFrequency: "weekly", priority: 0.75 },
   { path: "/categories/festivals", changeFrequency: "weekly", priority: 0.75 },
   { path: "/about", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/contact", changeFrequency: "monthly", priority: 0.8 },
   { path: "/silver-guide", changeFrequency: "monthly", priority: 0.8 },
   { path: "/jewellery-care", changeFrequency: "monthly", priority: 0.7 },
   { path: "/policies/shipping", changeFrequency: "monthly", priority: 0.6 },

@@ -310,6 +310,11 @@ export async function buildLlmsTxt(): Promise<string> {
       "Showroom heritage, wholesale & retail service, Visakhapatnam address, phone numbers, and email."
     ),
     formatLinkLine(
+      "Contact Us",
+      `${SITE_ORIGIN}/contact`,
+      "Direct showroom address, phone numbers, support email, wholesale enquiries, and grievance officer."
+    ),
+    formatLinkLine(
       "Silver Purity & Hallmark Guide",
       `${SITE_ORIGIN}/silver-guide`,
       "925 vs 990 vs 999 purity grades, BIS HUID hallmarking, HSN 7113/7114, and live-rate pricing formula."

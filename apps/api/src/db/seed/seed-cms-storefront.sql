@@ -155,7 +155,7 @@ INSERT OR IGNORE INTO cms_content_blocks (
   'site-footer',
   'EDITORIAL_STORY',
   'Site Footer',
-  '{"brandName":"SHRI GAAJANMAA SILVER","brandNote":"Exclusive Silver Showroom · # 10-168, Gopalapatnam, Visakhapatnam - 530027 · +91 93814 27180 · care@shrigaajanmaasilver.com","legalText":"© 2026 Shri Gaajanmaa Silver. All rights reserved.","purityText":"925 Sterling Silver · Hallmarked","columns":[{"id":"col-shop","heading":"Shop","links":[{"label":"Collections","href":"/collections/all"},{"label":"Categories","href":"/categories/all"},{"label":"Best Sellers","href":"/collections/best-sellers"},{"label":"New Arrivals","href":"/collections/new-arrivals"}]},{"id":"col-guide","heading":"Guide","links":[{"label":"Silver Guide","href":"/silver-guide"},{"label":"Jewellery Care","href":"/jewellery-care"},{"label":"About Us","href":"/about"}]},{"id":"col-policies","heading":"Policies","links":[{"label":"Shipping & Delivery","href":"/policies/shipping"},{"label":"Returns & Exchange","href":"/policies/returns"},{"label":"Privacy Policy","href":"/policies/privacy"},{"label":"Terms of Service","href":"/policies/terms"}]}]}',
+  '{"brandName":"SHRI GAAJANMAA SILVER","brandNote":"Exclusive Silver Showroom · # 10-168, Gopalapatnam, Visakhapatnam - 530027 · +91 93814 27180 · care@shrigaajanmaasilver.com","legalText":"© 2026 Shri Gaajanmaa Silver. All rights reserved.","purityText":"925 Sterling Silver · Hallmarked","columns":[{"id":"col-shop","heading":"Shop","links":[{"label":"Collections","href":"/collections/all"},{"label":"Categories","href":"/categories/all"},{"label":"Best Sellers","href":"/collections/best-sellers"},{"label":"New Arrivals","href":"/collections/new-arrivals"}]},{"id":"col-guide","heading":"Guide","links":[{"label":"Silver Guide","href":"/silver-guide"},{"label":"Jewellery Care","href":"/jewellery-care"},{"label":"About Us","href":"/about"},{"label":"Contact Us","href":"/contact"}]},{"id":"col-policies","heading":"Policies","links":[{"label":"Shipping & Delivery","href":"/policies/shipping"},{"label":"Returns & Exchange","href":"/policies/returns"},{"label":"Privacy Policy","href":"/policies/privacy"},{"label":"Terms of Service","href":"/policies/terms"}]}]}',
   1,
   1767225600000
 ),
@@ -165,6 +165,15 @@ INSERT OR IGNORE INTO cms_content_blocks (
   'POLICY_PAGE',
   'Showroom & Grievance Contact Card',
   '{"heading":"Shri Gaajanmaa Silver — Showroom & Grievance Contact","tradeName":"Shri Gaajanmaa Silver","tradeSubtitle":"Exclusive Silver Showroom (Wholesale & Retail)","proprietor":"Manveer Singh Dewal","address":"# 10-168, Beside Kumar Shirts, Main Road,\nGopalapatnam, Visakhapatnam - 530027,\nAndhra Pradesh, India","cellPhone":"+91 93814 27180","altPhone":"+91 91826 31432","shopPhone":"+91 76010 52297","email":"care@shrigaajanmaasilver.com","social":"Instagram: @shreegajanmasilverpalace054"}',
+  1,
+  1767225600000
+),
+(
+  'cms_contact',
+  'contact',
+  'POLICY_PAGE',
+  'Contact Us — Shri Gaajanmaa Silver',
+  '{"subtitle":"Exclusive Silver Showroom — Wholesale & Retail · Gopalapatnam, Visakhapatnam - 530027, Andhra Pradesh.","lastUpdated":"December 2026","body":"Reach Shri Gaajanmaa Silver directly for online order support, wholesale & bulk silver enquiries, bridal & temple orders, returns, exchanges, or grievance resolution. Visit our Gopalapatnam showroom in Visakhapatnam or connect with us by phone or email.","sections":[{"heading":"Showroom Address & Direct Contact","paragraphs":["All online orders are dispatched from and inspected at our main showroom in Gopalapatnam, Visakhapatnam."],"bullets":["Trade Name: Shri Gaajanmaa Silver (Exclusive Silver Showroom — Wholesale & Retail)","Proprietor & Grievance Officer: Manveer Singh Dewal","Address: # 10-168, Beside Kumar Shirts, Main Road, Gopalapatnam, Visakhapatnam - 530027, Andhra Pradesh, India","Cell: +91 93814 27180 · Alternate: +91 91826 31432 · Shop: +91 76010 52297","Email: care@shrigaajanmaasilver.com","Instagram: @shreegajanmasilverpalace054"]},{"heading":"Order Support, Wholesale & Grievance Redressal","paragraphs":["For order tracking, pre-dispatch cancellations, or 7-day return & exchange requests, please include your order number and email care@shrigaajanmaasilver.com or call +91 93814 27180 / +91 76010 52297.","For wholesale, wedding, temple, or corporate bulk silver enquiries, reach proprietor Manveer Singh Dewal directly at +91 93814 27180 or +91 91826 31432."]}]}',
   1,
   1767225600000
 );

@@ -58,6 +58,41 @@ const ARTICLE_DEFAULTS: Record<string, ContentArticleSectionViewModel> = {
     ],
     showContactCard: true,
   },
+  contact: {
+    slug: "contact",
+    eyebrow: "Contact Us",
+    title: "Contact Shri Gaajanmaa Silver",
+    subtitle:
+      "Exclusive Silver Showroom — Wholesale & Retail · Gopalapatnam, Visakhapatnam - 530027, Andhra Pradesh.",
+    lastUpdated: "December 2026",
+    paragraphs: [
+      "Reach Shri Gaajanmaa Silver directly for online order support, wholesale & bulk silver enquiries, bridal & temple orders, returns, exchanges, or grievance resolution. Visit our Gopalapatnam showroom in Visakhapatnam or connect with us by phone or email.",
+    ],
+    sections: [
+      {
+        heading: "Showroom Address & Direct Contact",
+        paragraphs: [
+          "All online orders are dispatched from and inspected at our main showroom in Gopalapatnam, Visakhapatnam.",
+        ],
+        bullets: [
+          "Trade Name: Shri Gaajanmaa Silver (Exclusive Silver Showroom — Wholesale & Retail)",
+          "Proprietor & Grievance Officer: Manveer Singh Dewal",
+          "Address: # 10-168, Beside Kumar Shirts, Main Road, Gopalapatnam, Visakhapatnam - 530027, Andhra Pradesh, India",
+          "Cell: +91 93814 27180 · Alternate: +91 91826 31432 · Shop: +91 76010 52297",
+          "Email: care@shrigaajanmaasilver.com",
+          "Instagram: @shreegajanmasilverpalace054",
+        ],
+      },
+      {
+        heading: "Order Support, Wholesale & Grievance Redressal",
+        paragraphs: [
+          "For order tracking, pre-dispatch cancellations, or 7-day return & exchange requests, please include your order number and email care@shrigaajanmaasilver.com or call +91 93814 27180 / +91 76010 52297.",
+          "For wholesale, wedding, temple, or corporate bulk silver enquiries, reach proprietor Manveer Singh Dewal directly at +91 93814 27180 or +91 91826 31432.",
+        ],
+      },
+    ],
+    showContactCard: true,
+  },
   "silver-guide": {
     slug: "silver-guide",
     eyebrow: "Guide",
@@ -778,6 +813,7 @@ const DEFAULT_FOOTER_COLUMNS: SiteFooterColumn[] = [
       { href: "/silver-guide", label: "Silver Guide" },
       { href: "/jewellery-care", label: "Jewellery Care" },
       { href: "/about", label: "About Us" },
+      { href: "/contact", label: "Contact Us" },
     ],
   },
   {
