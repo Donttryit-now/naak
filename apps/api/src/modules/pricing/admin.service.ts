@@ -116,7 +116,8 @@ export async function publishAdminIbjaRateLock(args: {
     executionCtx: args.executionCtx,
     namespaces: ["rates", "catalogue"],
     revalidate: {
-      tags: ["pricing:metal-rate", "catalogue:products"]
+      tags: ["pricing:metal-rate", "pricing:rates", "catalogue:products"],
+      paths: ["/"]
     },
     nowMs
   });
@@ -125,6 +126,65 @@ export async function publishAdminIbjaRateLock(args: {
     rate: mapCurrentMetalRate(row),
     auditEntryHash: audit.entryHash
   };
+}
+
+/**
+ * Releases active manual IBJA lock flags without shortening `valid_until_ms` so active
+ * checkout quotes never break with 409 RATE_SNAPSHOT_EXPIRED while auto-sync resumes.
+ */
+export async function releaseAdminManualRateLock(args: {
+  readonly env: WorkerBindings;
+  readonly db: CoreDb;
+  readonly staff: AuthenticatedStaffContext;
+  readonly requestId: string;
+  readonly executionCtx?: Pick<ExecutionContext, "waitUntil">;
+  readonly nowMs?: number;
+}): Promise<{ released: boolean; releasedSnapshotId: string | null }> {
+  const nowMs = args.nowMs ?? Date.now();
+  const activeLock = await args.env.DB_CORE.prepare(
+    `SELECT id FROM metal_rate_snapshots
+     WHERE is_manual_lock = 1 AND valid_until_ms > ?
+     ORDER BY effective_from_ms DESC
+     LIMIT 1`
+  )
+    .bind(nowMs)
+    .first<{ id: string }>();
+
+  if (!activeLock) {
+    return { released: false, releasedSnapshotId: null };
+  }
+
+  await args.env.DB_CORE.prepare(
+    `UPDATE metal_rate_snapshots
+     SET is_manual_lock = 0
+     WHERE is_manual_lock = 1 AND valid_until_ms > ?`
+  )
+    .bind(nowMs)
+    .run();
+
+  await appendAuditLog(args.env.DB_OPS_AUDIT, {
+    actorType: "STAFF",
+    actorId: args.staff.staffId,
+    action: "IBJA_RATE_LOCK_RELEASED",
+    entityType: "metal_rate_snapshots",
+    entityId: activeLock.id,
+    after: { releasedSnapshotId: activeLock.id },
+    requestId: args.requestId,
+    nowMs
+  });
+
+  await purgeEdgeAndNotifyStorefront({
+    env: args.env,
+    executionCtx: args.executionCtx,
+    namespaces: ["rates", "catalogue"],
+    revalidate: {
+      tags: ["pricing:metal-rate", "pricing:rates", "catalogue:products"],
+      paths: ["/"]
+    },
+    nowMs
+  });
+
+  return { released: true, releasedSnapshotId: activeLock.id };
 }
 
 export async function createAdminTaxSchedule(args: {

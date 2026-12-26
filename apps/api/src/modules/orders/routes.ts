@@ -13,6 +13,12 @@ import { errRes, jsonRes } from "../../lib/openapi-helpers";
 import { requireCustomer, requireStaff } from "../../middleware/auth-guard";
 import { validateResponseContract } from "../../middleware/response-contract";
 import { CanonicalInvoicePacketSchema, verifyArchivedObject } from "../invoicing/archive";
+import {
+  decideOrderCancellation,
+  getCustomerOrderLifecycle,
+  listAdminCancellationRequests,
+  requestOrderCancellation
+} from "./cancellation.service";
 import { mapOrderDetail } from "./mapper";
 import { listOrderLinesByOrderId, listPaymentsByOrderId, type OrderRow } from "./repository";
 import {
@@ -117,6 +123,7 @@ export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
     }
     const query = c.req.valid("query");
     const db = createRequestCoreDb(c);
+    c.header("Cache-Control", "no-store");
     const page = await listAdminOrders({ env: c.env, db, query });
     return c.json(
       validateResponseContract(c, OrderPageResponseSchema, page),
@@ -124,8 +131,53 @@ export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
     );
   });
 
+  // Register cancellation-request routes BEFORE /v1/admin/orders/:orderId!
+  const CancelStatusFilterSchema = z.enum(["PENDING", "APPROVED", "REJECTED"]);
+  app.get("/v1/admin/orders/cancellation-requests", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const rawStatus = c.req.query("status")?.trim().toUpperCase();
+    let status: z.infer<typeof CancelStatusFilterSchema> | undefined;
+    if (rawStatus) {
+      const parsed = CancelStatusFilterSchema.safeParse(rawStatus);
+      if (!parsed.success) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid cancellation request status filter");
+      }
+      status = parsed.data;
+    }
+    const items = await listAdminCancellationRequests({ env: c.env, status });
+    return c.json({ items }, 200);
+  });
+
+  const CancelDecisionSchema = z.strictObject({
+    decision: z.enum(["APPROVE", "REJECT"]),
+    adminMessage: z.string().trim().max(500).optional()
+  });
+
+  app.post("/v1/admin/orders/cancellation-requests/:requestId/decide", async (c) => {
+    const staff = c.get("authStaff")!;
+    if (!["OWNER", "ADMIN", "STORE_MANAGER"].includes(staff.role)) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "Only OWNER, ADMIN, or STORE_MANAGER can approve or reject cancellation requests"
+      );
+    }
+    const requestId = c.req.param("requestId");
+    const body = CancelDecisionSchema.parse(await c.req.json());
+    const result = await decideOrderCancellation({
+      env: c.env,
+      staffId: staff.staffId,
+      requestId,
+      decision: body.decision,
+      adminMessage: body.adminMessage,
+      traceRequestId: c.get("requestId")
+    });
+    return c.json(result, 200);
+  });
+
   app.get("/v1/admin/orders/:orderId", async (c) => {
     const orderId = c.req.param("orderId");
+    c.header("Cache-Control", "no-store");
     const db = createRequestCoreDb(c);
     const orderRow = await c.env.DB_CORE.prepare(
       `SELECT id, order_number AS orderNumber, channel, customer_id AS customerId,
@@ -146,7 +198,7 @@ export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
     ).bind(orderId).first<OrderRow>();
     if (!orderRow) throw new AppError(404, "NOT_FOUND", "Order not found");
 
-    const [keyring, lines, payments, shipmentRes, returnsRes] = await Promise.all([
+    const [keyring, lines, payments, shipmentRes, returnsRes, cancelReqRes, refundsRes] = await Promise.all([
       loadKeyring(c.env.KEYRING_JSON),
       listOrderLinesByOrderId(db, orderRow.id),
       listPaymentsByOrderId(db, orderRow.id),
@@ -163,11 +215,21 @@ export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
          FROM shipments WHERE order_id = ? ORDER BY created_at_ms DESC LIMIT 1`
       ).bind(orderRow.id).first<Record<string, unknown>>(),
       c.env.DB_CORE.prepare(
-        `SELECT id, return_channel, reason_code,
+        `SELECT id, order_line_id, quantity, return_channel, reason_code, customer_note,
+                approval_status, admin_message,
                 quarantine_status AS status,
                 unboxing_media_r2_key AS unboxing_video_r2_key,
                 inspected_gross_weight_mg, created_at_ms
          FROM returns WHERE order_id = ? ORDER BY created_at_ms DESC`
+      ).bind(orderRow.id).all<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT id, order_id, customer_id, reason, status, admin_message,
+                reviewed_by_staff_id, reviewed_at_ms, created_at_ms, updated_at_ms
+         FROM order_cancellation_requests WHERE order_id = ? ORDER BY created_at_ms DESC`
+      ).bind(orderRow.id).all<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT id, return_id, credit_note_number, amount_paise, status, created_at_ms
+         FROM refunds WHERE order_id = ? ORDER BY created_at_ms DESC`
       ).bind(orderRow.id).all<Record<string, unknown>>()
     ]);
 
@@ -175,7 +237,9 @@ export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
     return c.json({
       order: detail,
       shipment: shipmentRes ?? null,
-      returns: returnsRes.results
+      returns: returnsRes.results,
+      cancellationRequests: cancelReqRes.results,
+      refunds: refundsRes.results
     }, 200);
   });
 
@@ -251,6 +315,7 @@ export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
     }
     const query = c.req.valid("query");
     const db = createRequestCoreDb(c);
+    c.header("Cache-Control", "no-store");
     const page = await listCustomerOrders({
       env: c.env,
       db,
@@ -270,6 +335,7 @@ export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
     }
     const { orderId } = c.req.valid("param");
     const db = createRequestCoreDb(c);
+    c.header("Cache-Control", "no-store");
     const detail = await getCustomerOrderDetail({
       env: c.env,
       db,
@@ -280,6 +346,42 @@ export function registerOrderRoutes(app: OpenAPIHono<AppEnv>): void {
       validateResponseContract(c, OrderDetailResponseSchema, detail),
       200
     );
+  });
+
+  app.get("/v1/orders/:orderId/lifecycle", async (c) => {
+    const auth = c.get("authCustomer");
+    if (!auth) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required");
+    }
+    c.header("Cache-Control", "no-store");
+    const orderId = c.req.param("orderId");
+    const lifecycle = await getCustomerOrderLifecycle({
+      env: c.env,
+      customerId: auth.customerId,
+      orderId
+    });
+    return c.json(lifecycle, 200);
+  });
+
+  const CustomerCancelRequestSchema = z.strictObject({
+    reason: z.string().trim().min(3).max(400)
+  });
+
+  app.post("/v1/orders/:orderId/cancel-request", async (c) => {
+    const auth = c.get("authCustomer");
+    if (!auth) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required");
+    }
+    const orderId = c.req.param("orderId");
+    const body = CustomerCancelRequestSchema.parse(await c.req.json());
+    const created = await requestOrderCancellation({
+      env: c.env,
+      customerId: auth.customerId,
+      orderId,
+      reason: body.reason,
+      requestId: c.get("requestId")
+    });
+    return c.json(created, 201);
   });
 
   app.openapi(getCustomerOrderInvoiceRoute, async (c) => {

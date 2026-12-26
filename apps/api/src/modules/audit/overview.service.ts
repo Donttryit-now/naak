@@ -1,9 +1,10 @@
 import type { StaffRoleDto } from "@silver/api-contracts";
 import type { WorkerBindings } from "../../bindings";
+import { createCoreDb } from "../../db/core-client";
 import { resolvePaymentGateway } from "../../integrations/payments/factory";
 import { verifyAuditChain } from "../../lib/audit-chain";
 import { loadEffectiveSystemFlagsWithMeta } from "../../lib/system-flags";
-import { resolveMaxCodOrderPaise } from "../shipping/service";
+import { loadEffectiveMaxCodOrderPaise } from "../shipping/service";
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 86_400_000;
@@ -121,20 +122,10 @@ export async function getAdminDashboardOverview(args: {
     Math.floor((nowMs + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS;
 
   const gateway = resolvePaymentGateway(env);
-  const paymentGateway = {
-    provider: gateway.provider,
-    configured:
-      gateway.provider === "RAZORPAY"
-        ? Boolean(env.RAZORPAY_KEY_ID?.trim() && env.RAZORPAY_KEY_SECRET?.trim())
-        : Boolean(env.CASHFREE_APP_ID?.trim() && env.CASHFREE_SECRET_KEY?.trim()),
-    webhookConfigured:
-      gateway.provider === "RAZORPAY"
-        ? Boolean(env.RAZORPAY_WEBHOOK_SECRET?.trim())
-        : Boolean((env.CASHFREE_WEBHOOK_SECRET || env.CASHFREE_SECRET_KEY)?.trim()),
-    maxCodOrderPaise: resolveMaxCodOrderPaise(env)
-  };
+  const coreDb = createCoreDb(env);
 
   const [
+    maxCodOrderPaise,
     flagsMeta,
     productsAgg,
     variantsRow,
@@ -156,6 +147,7 @@ export async function getAdminDashboardOverview(args: {
     auditCountRow,
     recentAuditRes
   ] = await Promise.all([
+    loadEffectiveMaxCodOrderPaise(env, coreDb),
     loadEffectiveSystemFlagsWithMeta(env),
     env.DB_CORE.prepare(
       `SELECT
@@ -308,6 +300,19 @@ export async function getAdminDashboardOverview(args: {
       created_at_ms: number;
     }>()
   ]);
+
+  const paymentGateway = {
+    provider: gateway.provider,
+    configured:
+      gateway.provider === "RAZORPAY"
+        ? Boolean(env.RAZORPAY_KEY_ID?.trim() && env.RAZORPAY_KEY_SECRET?.trim())
+        : Boolean(env.CASHFREE_APP_ID?.trim() && env.CASHFREE_SECRET_KEY?.trim()),
+    webhookConfigured:
+      gateway.provider === "RAZORPAY"
+        ? Boolean(env.RAZORPAY_WEBHOOK_SECRET?.trim())
+        : Boolean((env.CASHFREE_WEBHOOK_SECRET || env.CASHFREE_SECRET_KEY)?.trim()),
+    maxCodOrderPaise
+  };
 
   const metalRates = latestRateRow
     ? {

@@ -18,8 +18,10 @@ import { requireStaff } from "../../middleware/auth-guard";
 import { validateResponseContract } from "../../middleware/response-contract";
 import {
   createAdminTaxSchedule,
-  publishAdminIbjaRateLock
+  publishAdminIbjaRateLock,
+  releaseAdminManualRateLock
 } from "./admin.service";
+import { triggerAdminSpotSync } from "./rate-sync.service";
 import { buildQuote, getCurrentRateForStorefront } from "./service";
 
 export const currentMetalRateRoute = createRoute({
@@ -106,7 +108,95 @@ export function registerPricingRoutes(app: OpenAPIHono<AppEnv>): void {
     requireStaff({ allowedRoles: ["OWNER", "ADMIN"] })
   );
 
+  app.get("/v1/admin/pricing/overview", async (c) => {
+    const staff = c.get("authStaff")!;
+    const nowMs = Date.now();
+    c.header("Cache-Control", "no-store");
+
+    const parsedInterval = Number.parseInt(c.env.RATE_SYNC_MIN_INTERVAL_MS ?? "", 10);
+    const minIntervalMs =
+      Number.isSafeInteger(parsedInterval) && parsedInterval > 0
+        ? parsedInterval
+        : 8 * 60 * 60 * 1000;
+
+    const [latestSnap, config, schedules, snaps, anomalies] = await Promise.all([
+      c.env.DB_CORE.prepare(
+        `SELECT id, source, spot_xag_inr_paise_per_troy_oz, applied_duty_bps, applied_spread_bps,
+                silver_999_paise_per_gram, silver_990_paise_per_gram, silver_925_paise_per_gram,
+                is_manual_lock, locked_by_staff_id, effective_from_ms, valid_until_ms, created_at_ms
+         FROM metal_rate_snapshots
+         ORDER BY effective_from_ms DESC, id DESC
+         LIMIT 1`
+      ).first<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT * FROM compliance_config WHERE id = 'india_default' LIMIT 1`
+      ).first<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT id, hsn_code, supply_kind, cgst_bps, sgst_bps, igst_bps,
+                effective_from_ms, effective_until_ms, description, created_at_ms
+         FROM tax_rate_schedules
+         ORDER BY hsn_code ASC, effective_from_ms DESC`
+      ).all<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT id, source, spot_xag_inr_paise_per_troy_oz, applied_duty_bps, applied_spread_bps,
+                silver_999_paise_per_gram, silver_990_paise_per_gram, silver_925_paise_per_gram,
+                is_manual_lock, locked_by_staff_id, effective_from_ms, valid_until_ms, created_at_ms
+         FROM metal_rate_snapshots
+         ORDER BY effective_from_ms DESC, id DESC
+         LIMIT 25`
+      ).all<Record<string, unknown>>(),
+      c.env.DB_OPS_AUDIT.prepare(
+        `SELECT id, feed_source, anomaly_kind, observed_999_paise_per_gram,
+                reference_999_paise_per_gram, deviation_bps, details_json,
+                quarantined_for_admin, resolved_by_staff_id, created_at_ms
+         FROM rate_feed_anomalies
+         ORDER BY created_at_ms DESC
+         LIMIT 25`
+      ).all<Record<string, unknown>>()
+    ]);
+
+    const currentRate = latestSnap
+      ? {
+          id: String(latestSnap.id),
+          source: String(latestSnap.source),
+          spotXagInrPaisePerTroyOz: Number(latestSnap.spot_xag_inr_paise_per_troy_oz ?? 0),
+          appliedDutyBps: Number(latestSnap.applied_duty_bps ?? 0),
+          appliedSpreadBps: Number(latestSnap.applied_spread_bps ?? 0),
+          silver999PerGramPaise: Number(latestSnap.silver_999_paise_per_gram ?? 0),
+          silver990PerGramPaise: Number(latestSnap.silver_990_paise_per_gram ?? 0),
+          silver925PerGramPaise: Number(latestSnap.silver_925_paise_per_gram ?? 0),
+          isManualLock: Number(latestSnap.is_manual_lock ?? 0) === 1,
+          lockedByStaffId: (latestSnap.locked_by_staff_id as string | null) ?? null,
+          isFresh:
+            Number(latestSnap.effective_from_ms ?? 0) <= nowMs &&
+            Number(latestSnap.valid_until_ms ?? 0) > nowMs,
+          effectiveFrom: new Date(Number(latestSnap.effective_from_ms ?? nowMs)).toISOString(),
+          validUntil: new Date(Number(latestSnap.valid_until_ms ?? nowMs)).toISOString(),
+          createdAt: new Date(Number(latestSnap.created_at_ms ?? nowMs)).toISOString()
+        }
+      : null;
+
+    return c.json(
+      {
+        generatedAt: new Date(nowMs).toISOString(),
+        currentRate,
+        config: config ?? null,
+        taxSchedules: schedules.results,
+        snapshots: snaps.results,
+        anomalies: anomalies.results,
+        feedStatus: {
+          primaryConfigured: Boolean(c.env.METALPRICE_API_KEY?.trim()),
+          secondaryEnabled: true,
+          minIntervalMs
+        },
+        isOwner: staff.role === "OWNER"
+      },
+      200
+    );
+  });
+
   app.get("/v1/admin/pricing/compliance", async (c) => {
+    c.header("Cache-Control", "no-store");
     const [config, schedules] = await Promise.all([
       c.env.DB_CORE.prepare(
         `SELECT * FROM compliance_config WHERE id = 'india_default' LIMIT 1`
@@ -174,13 +264,14 @@ export function registerPricingRoutes(app: OpenAPIHono<AppEnv>): void {
     await purgeEdgeAndNotifyStorefront({
       env: c.env,
       namespaces: ["rates", "catalogue"],
-      revalidate: { tags: ["pricing:rates", "catalogue:products"], paths: ["/"] },
+      revalidate: { tags: ["pricing:metal-rate", "pricing:rates", "catalogue:products"], paths: ["/"] },
       nowMs
     });
     return c.json({ updated: true }, 200);
   });
 
   app.get("/v1/admin/pricing/rates/history", async (c) => {
+    c.header("Cache-Control", "no-store");
     const [snaps, anomalies] = await Promise.all([
       c.env.DB_CORE.prepare(
         `SELECT id, source, silver_999_paise_per_gram, silver_990_paise_per_gram,
@@ -189,11 +280,93 @@ export function registerPricingRoutes(app: OpenAPIHono<AppEnv>): void {
       ).all<Record<string, unknown>>(),
       c.env.DB_OPS_AUDIT.prepare(
         `SELECT id, feed_source, anomaly_kind, observed_999_paise_per_gram,
-                reference_999_paise_per_gram, deviation_bps, quarantined_for_admin, created_at_ms
+                reference_999_paise_per_gram, deviation_bps, quarantined_for_admin, resolved_by_staff_id, created_at_ms
          FROM rate_feed_anomalies ORDER BY created_at_ms DESC LIMIT 20`
       ).all<Record<string, unknown>>()
     ]);
     return c.json({ snapshots: snaps.results, anomalies: anomalies.results }, 200);
+  });
+
+  const SyncNowBodySchema = z.strictObject({
+    bypassStepGuard: z.boolean().default(false)
+  });
+
+  app.post("/v1/admin/pricing/rates/sync-now", async (c) => {
+    const staff = c.get("authStaff")!;
+    let parsed: z.infer<typeof SyncNowBodySchema> = { bypassStepGuard: false };
+    try {
+      const text = await c.req.text();
+      if (text.trim().length > 0) {
+        parsed = SyncNowBodySchema.parse(JSON.parse(text));
+      }
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        throw new AppError(400, "VALIDATION_ERROR", "Invalid sync-now payload");
+      }
+    }
+    let execCtx: Pick<ExecutionContext, "waitUntil"> | undefined;
+    try {
+      execCtx = c.executionCtx;
+    } catch {
+      execCtx = undefined;
+    }
+    const result = await triggerAdminSpotSync({
+      env: c.env,
+      staff,
+      bypassStepGuard: parsed.bypassStepGuard,
+      requestId: c.get("requestId"),
+      executionCtx: execCtx
+    });
+    return c.json(result, 200);
+  });
+
+  app.post("/v1/admin/pricing/rates/release-lock", async (c) => {
+    const staff = c.get("authStaff")!;
+    const db = createRequestCoreDb(c);
+    let execCtx: Pick<ExecutionContext, "waitUntil"> | undefined;
+    try {
+      execCtx = c.executionCtx;
+    } catch {
+      execCtx = undefined;
+    }
+    const result = await releaseAdminManualRateLock({
+      env: c.env,
+      db,
+      staff,
+      requestId: c.get("requestId"),
+      executionCtx: execCtx
+    });
+    return c.json(result, 200);
+  });
+
+  app.post("/v1/admin/pricing/anomalies/:anomalyId/resolve", async (c) => {
+    const staff = c.get("authStaff")!;
+    const anomalyId = c.req.param("anomalyId");
+    const existing = await c.env.DB_OPS_AUDIT.prepare(
+      `SELECT id FROM rate_feed_anomalies WHERE id = ? LIMIT 1`
+    )
+      .bind(anomalyId)
+      .first<{ id: string }>();
+    if (!existing) {
+      throw new AppError(404, "NOT_FOUND", "Rate anomaly not found");
+    }
+    const nowMs = Date.now();
+    await c.env.DB_OPS_AUDIT.prepare(
+      `UPDATE rate_feed_anomalies SET resolved_by_staff_id = ? WHERE id = ?`
+    )
+      .bind(staff.staffId, anomalyId)
+      .run();
+    await appendAuditLog(c.env.DB_OPS_AUDIT, {
+      actorType: "STAFF",
+      actorId: staff.staffId,
+      action: "RATE_ANOMALY_RESOLVED",
+      entityType: "rate_feed_anomalies",
+      entityId: anomalyId,
+      after: { resolvedByStaffId: staff.staffId },
+      requestId: c.get("requestId"),
+      nowMs
+    });
+    return c.json({ id: anomalyId, resolved: true }, 200);
   });
 
   app.openapi(adminIbjaLockRoute, async (c) => {

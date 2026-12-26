@@ -12,6 +12,7 @@ import { requireCustomer, requireStaff } from "../../middleware/auth-guard";
 import { validateResponseContract } from "../../middleware/response-contract";
 import {
   decideReturnQc,
+  decideReturnRequest,
   listCustomerReturns,
   receiveReturnIntoQuarantine,
   requestReturn
@@ -100,19 +101,52 @@ export function registerReturnRoutes(app: OpenAPIHono<AppEnv>): void {
   );
 
   app.get("/v1/admin/returns", async (c) => {
+    c.header("Cache-Control", "no-store");
     const rows = await c.env.DB_CORE.prepare(
-      `SELECT r.id, r.order_id, o.order_number, o.gst_invoice_number, r.return_channel,
-              r.receiving_store_id, r.quantity, r.reason_code,
+      `SELECT r.id, r.order_id, r.order_line_id, o.order_number, o.gst_invoice_number,
+              ol.title_snapshot AS item_title, ol.line_total_paise,
+              r.return_channel, r.receiving_store_id, r.quantity, r.reason_code,
+              r.customer_note, r.approval_status, r.admin_message,
+              r.approved_by_staff_id, r.approved_at_ms,
               r.quarantine_status AS status,
               r.unboxing_media_r2_key AS unboxing_video_r2_key,
               r.inspected_gross_weight_mg,
               r.inspected_by_staff_id AS qc_by_staff_id,
+              rf.id AS refund_id, rf.status AS refund_status,
+              rf.credit_note_number, rf.amount_paise AS refund_amount_paise,
               r.created_at_ms, r.updated_at_ms
        FROM returns r
        LEFT JOIN orders o ON o.id = r.order_id
-       ORDER BY r.created_at_ms DESC LIMIT 50`
+       LEFT JOIN order_lines ol ON ol.id = r.order_line_id
+       LEFT JOIN refunds rf ON rf.return_id = r.id
+       ORDER BY r.created_at_ms DESC LIMIT 100`
     ).all<Record<string, unknown>>();
     return c.json({ items: rows.results }, 200);
+  });
+
+  const ReturnDecisionSchema = z.strictObject({
+    decision: z.enum(["APPROVE", "REJECT"]),
+    adminMessage: z.string().trim().max(500).optional()
+  });
+
+  app.use(
+    "/v1/admin/returns/:returnId/decide",
+    requireStaff({ allowedRoles: ["OWNER", "ADMIN", "STORE_MANAGER"] })
+  );
+
+  app.post("/v1/admin/returns/:returnId/decide", async (c) => {
+    const staff = c.get("authStaff")!;
+    const returnId = c.req.param("returnId");
+    const body = ReturnDecisionSchema.parse(await c.req.json());
+    const out = await decideReturnRequest({
+      env: c.env,
+      staffId: staff.staffId,
+      returnId,
+      decision: body.decision,
+      adminMessage: body.adminMessage,
+      requestId: c.get("requestId")
+    });
+    return c.json(out, 200);
   });
   app.use(
     "/v1/admin/returns/:returnId/receive-quarantine",

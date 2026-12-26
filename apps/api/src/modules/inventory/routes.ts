@@ -21,7 +21,8 @@ import {
   attachPieceHallmarkRecord,
   registerAdminTaggedPiece,
   setAdminInventoryBalance,
-  transferAdminInventory
+  transferAdminInventory,
+  updateAdminTaggedPiece
 } from "./admin.service";
 import { getProductAvailabilityBySlug } from "./service";
 
@@ -120,7 +121,7 @@ export function registerInventoryRoutes(app: OpenAPIHono<AppEnv>): void {
   );
 
   app.get("/v1/admin/inventory/overview", async (c) => {
-    const [balRes, pieceCountsRes, pieceRes, storesRes, varRes] = await Promise.all([
+    const [balRes, pieceCountsRes, pieceRes, storesRes, varRes, compRow, statsRow, hallmarkCountRow] = await Promise.all([
       c.env.DB_CORE.prepare(
         `SELECT ib.id, ib.variant_id, ib.store_id, ib.available_qty, ib.reserved_qty,
                 ib.quarantine_qty, ib.updated_at_ms, pv.sku_code, pv.title AS variant_title,
@@ -154,16 +155,17 @@ export function registerInventoryRoutes(app: OpenAPIHono<AppEnv>): void {
       ).all<Record<string, unknown>>(),
       c.env.DB_CORE.prepare(
         `SELECT pc.id, pc.barcode_tag, pc.product_id, pc.variant_id, pc.store_id, pc.purity,
-                pc.gross_weight_mg, pc.less_weight_mg, pc.net_weight_mg, pc.warehouse_bin_code,
-                pc.status, p.title AS product_title, pv.sku_code, s.name AS store_name,
+                pc.gross_weight_mg, pc.less_weight_mg, pc.net_weight_mg, pc.supplier_cost_paise,
+                pc.warehouse_bin_code, pc.status, pc.sold_order_id, pc.created_at_ms, pc.updated_at_ms,
+                p.title AS product_title, pv.sku_code, s.name AS store_name,
                 hr.huid_code, hr.bis_assay_centre_name, hr.bis_licence_no, hr.certified_purity,
-                hr.hallmarked_at_ms
+                hr.certificate_r2_key, hr.hallmarked_at_ms
          FROM pieces pc
          JOIN products p ON p.id = pc.product_id
          JOIN product_variants pv ON pv.id = pc.variant_id
          JOIN stores s ON s.id = pc.store_id
          LEFT JOIN hallmark_records hr ON hr.piece_id = pc.id
-         ORDER BY pc.created_at_ms DESC LIMIT 100`
+         ORDER BY pc.created_at_ms DESC LIMIT 250`
       ).all<Record<string, unknown>>(),
       c.env.DB_CORE.prepare(
         `SELECT id, code, name, gstin, state_code, pincode, address_json,
@@ -176,7 +178,31 @@ export function registerInventoryRoutes(app: OpenAPIHono<AppEnv>): void {
                 p.status AS product_status, p.inventory_mode
          FROM product_variants pv JOIN products p ON p.id = pv.product_id
          ORDER BY p.title ASC, pv.sort_order ASC`
-      ).all<Record<string, unknown>>()
+      ).all<Record<string, unknown>>(),
+      c.env.DB_CORE.prepare(
+        `SELECT silver_hallmark_policy, hallmark_mandatory_weight_mg
+         FROM compliance_config WHERE id = 'india_default' LIMIT 1`
+      ).first<{ silver_hallmark_policy: string; hallmark_mandatory_weight_mg: number }>(),
+      c.env.DB_CORE.prepare(
+        `SELECT
+           COUNT(*) AS total,
+           COALESCE(SUM(CASE WHEN status = 'available' THEN 1 ELSE 0 END), 0) AS available,
+           COALESCE(SUM(CASE WHEN status = 'reserved' THEN 1 ELSE 0 END), 0) AS reserved,
+           COALESCE(SUM(CASE WHEN status = 'sold' THEN 1 ELSE 0 END), 0) AS sold,
+           COALESCE(SUM(CASE WHEN status = 'returned_quarantine' THEN 1 ELSE 0 END), 0) AS quarantine,
+           COALESCE(SUM(CASE WHEN status = 'written_off' THEN 1 ELSE 0 END), 0) AS written_off
+         FROM pieces`
+      ).first<{
+        total: number;
+        available: number;
+        reserved: number;
+        sold: number;
+        quarantine: number;
+        written_off: number;
+      }>(),
+      c.env.DB_CORE.prepare(
+        `SELECT COUNT(*) AS cnt FROM hallmark_records`
+      ).first<{ cnt: number }>()
     ]);
 
     // Reconcile TAGGED_PIECE rows with live authoritative counts from `pieces`
@@ -238,11 +264,27 @@ export function registerInventoryRoutes(app: OpenAPIHono<AppEnv>): void {
     });
 
     c.header("Cache-Control", "private, no-store");
+    const totalPieces = Number(statsRow?.total ?? 0);
+    const hallmarkedPieces = Number(hallmarkCountRow?.cnt ?? 0);
     return c.json({
       balances,
       pieces: pieceRes.results,
       stores: storesRes.results,
-      variants: varRes.results
+      variants: varRes.results,
+      hallmarkPolicy: {
+        policy: compRow?.silver_hallmark_policy ?? "MANDATORY_ABOVE_WEIGHT_MG",
+        mandatoryWeightMg: Number(compRow?.hallmark_mandatory_weight_mg ?? 2000)
+      },
+      pieceStats: {
+        total: totalPieces,
+        available: Number(statsRow?.available ?? 0),
+        reserved: Number(statsRow?.reserved ?? 0),
+        sold: Number(statsRow?.sold ?? 0),
+        quarantine: Number(statsRow?.quarantine ?? 0),
+        writtenOff: Number(statsRow?.written_off ?? 0),
+        hallmarked: hallmarkedPieces,
+        pendingHallmark: Math.max(0, totalPieces - hallmarkedPieces)
+      }
     }, 200);
   });
 
@@ -299,6 +341,82 @@ export function registerInventoryRoutes(app: OpenAPIHono<AppEnv>): void {
       allowedRoles: ["OWNER", "ADMIN", "CATALOGUE_MANAGER"]
     })
   );
+  app.use(
+    "/v1/admin/inventory/pieces/:pieceId/hallmark/certificate",
+    requireStaff({
+      allowedRoles: ["OWNER", "ADMIN", "CATALOGUE_MANAGER", "STORE_MANAGER", "AUDITOR"]
+    })
+  );
+  app.on(
+    "PATCH",
+    "/v1/admin/inventory/pieces/:pieceId",
+    requireStaff({
+      allowedRoles: ["OWNER", "ADMIN", "CATALOGUE_MANAGER", "STORE_MANAGER"]
+    })
+  );
+
+  const UpdatePieceSchema = z.strictObject({
+    storeId: z.string().min(1).max(96).optional(),
+    warehouseBinCode: z.string().trim().min(1).max(64).nullable().optional(),
+    status: z.enum(["available", "written_off"]).optional()
+  });
+
+  app.patch("/v1/admin/inventory/pieces/:pieceId", async (c) => {
+    const staff = c.get("authStaff");
+    if (!staff) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required");
+    }
+    const pieceId = c.req.param("pieceId");
+    const body = UpdatePieceSchema.parse(await c.req.json());
+    if (
+      body.storeId === undefined &&
+      body.warehouseBinCode === undefined &&
+      body.status === undefined
+    ) {
+      throw new AppError(400, "VALIDATION_ERROR", "No piece changes provided");
+    }
+    const db = createRequestCoreDb(c);
+    let execCtx: Pick<ExecutionContext, "waitUntil"> | undefined;
+    try {
+      execCtx = c.executionCtx;
+    } catch {
+      execCtx = undefined;
+    }
+    const updated = await updateAdminTaggedPiece({
+      env: c.env,
+      db,
+      executionCtx: execCtx,
+      staff,
+      pieceId,
+      input: body,
+      requestId: c.get("requestId")
+    });
+    return c.json(updated, 200);
+  });
+
+  app.get("/v1/admin/inventory/pieces/:pieceId/hallmark/certificate", async (c) => {
+    const pieceId = c.req.param("pieceId");
+    const row = await c.env.DB_CORE.prepare(
+      `SELECT certificate_r2_key FROM hallmark_records WHERE piece_id = ? LIMIT 1`
+    )
+      .bind(pieceId)
+      .first<{ certificate_r2_key: string | null }>();
+    if (!row?.certificate_r2_key) {
+      throw new AppError(404, "NOT_FOUND", "Hallmark certificate not found");
+    }
+    const obj = await c.env.MEDIA_BUCKET.get(row.certificate_r2_key);
+    if (!obj) {
+      throw new AppError(404, "NOT_FOUND", "Certificate object missing in R2");
+    }
+    const headers = new Headers();
+    headers.set(
+      "Content-Type",
+      obj.httpMetadata?.contentType ?? "application/octet-stream"
+    );
+    headers.set("Cache-Control", "private, no-store");
+    headers.set("Content-Disposition", "inline");
+    return new Response(obj.body, { status: 200, headers });
+  });
 
   app.openapi(setBalanceRoute, async (c) => {
     const staff = c.get("authStaff");

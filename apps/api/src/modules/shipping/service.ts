@@ -16,7 +16,9 @@ import type {
   AuthenticatedStaffContext,
   WorkerBindings
 } from "../../bindings";
+import { eq } from "drizzle-orm";
 import type { CoreDb } from "../../db/core-client";
+import { complianceConfig } from "../../db/schema-core";
 import { BlueDartDirectAdapter } from "../../integrations/shipping/bluedart-direct.adapter";
 import { BvcEshipAdapter } from "../../integrations/shipping/bvc-eship.adapter";
 import type { ShippingCarrierPort } from "../../integrations/shipping/port";
@@ -70,6 +72,33 @@ export function resolveMaxCodOrderPaise(
   return parsed;
 }
 
+/**
+ * Loads the live COD order limit from `DB_CORE.compliance_config.max_cod_order_paise`,
+ * falling back to `MAX_COD_ORDER_PAISE` env / default ₹2,500 if unset or unavailable.
+ */
+export async function loadEffectiveMaxCodOrderPaise(
+  env: Pick<WorkerBindings, "MAX_COD_ORDER_PAISE">,
+  db: CoreDb
+): Promise<number> {
+  try {
+    const [row] = await db
+      .select({ maxCodOrderPaise: complianceConfig.maxCodOrderPaise })
+      .from(complianceConfig)
+      .where(eq(complianceConfig.id, "india_default"))
+      .limit(1);
+    if (
+      row &&
+      Number.isSafeInteger(row.maxCodOrderPaise) &&
+      row.maxCodOrderPaise >= 0
+    ) {
+      return row.maxCodOrderPaise;
+    }
+  } catch {
+    // Fall through to env/default cap if D1 lookup fails
+  }
+  return resolveMaxCodOrderPaise(env);
+}
+
 export function selectCarrierTierForPin(args: {
   readonly pin: ServiceablePincodeRow;
   readonly cartValueMinor: number;
@@ -100,7 +129,7 @@ export async function checkShippingServiceability(args: {
   readonly db: CoreDb;
   readonly query: ShippingServiceabilityQuery;
 }): Promise<ShippingServiceabilityResponse> {
-  const maxCodOrderPaise = resolveMaxCodOrderPaise(args.env);
+  const maxCodOrderPaise = await loadEffectiveMaxCodOrderPaise(args.env, args.db);
   const pin = await findServiceablePincode(args.db, args.query.pincode);
 
   if (!pin || pin.isServiceable !== 1) {

@@ -72,6 +72,8 @@ export type QuarantineStatus =
   | "RETURNED_QUARANTINE"
   | "QC_APPROVED_RESTOCKED"
   | "QC_REJECTED";
+export type CancellationRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type ReturnApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type RefundStatus = "PENDING" | "PROCESSED" | "FAILED";
 
 export const customers = sqliteTable("customers", {
@@ -359,10 +361,46 @@ export const returns = sqliteTable(
     inspectedByStaffId: text("inspected_by_staff_id").references(
       () => staffUsers.id
     ),
+    customerNote: text("customer_note"),
+    approvalStatus: text("approval_status")
+      .$type<ReturnApprovalStatus>()
+      .notNull()
+      .default("PENDING"),
+    adminMessage: text("admin_message"),
+    approvedByStaffId: text("approved_by_staff_id").references(
+      () => staffUsers.id
+    ),
+    approvedAtMs: integer("approved_at_ms"),
     createdAtMs: integer("created_at_ms").notNull(),
     updatedAtMs: integer("updated_at_ms").notNull()
   },
   (t) => [index("idx_returns_customer").on(t.customerId, t.id)]
+);
+
+export const orderCancellationRequests = sqliteTable(
+  "order_cancellation_requests",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    reason: text("reason").notNull(),
+    status: text("status").$type<CancellationRequestStatus>().notNull(),
+    adminMessage: text("admin_message"),
+    reviewedByStaffId: text("reviewed_by_staff_id").references(
+      () => staffUsers.id
+    ),
+    reviewedAtMs: integer("reviewed_at_ms"),
+    createdAtMs: integer("created_at_ms").notNull(),
+    updatedAtMs: integer("updated_at_ms").notNull()
+  },
+  (t) => [
+    index("idx_order_cancel_req_order").on(t.orderId, t.createdAtMs),
+    index("idx_order_cancel_req_status").on(t.status, t.createdAtMs)
+  ]
 );
 
 export const refunds = sqliteTable(

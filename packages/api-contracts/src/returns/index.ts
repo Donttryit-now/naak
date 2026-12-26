@@ -17,6 +17,7 @@ export const CreateReturnRequestSchema = z.strictObject({
   orderLineId: z.string().min(1),
   qty: z.number().int().positive().default(1),
   reasonCode: z.string().trim().min(2).max(120),
+  customerNote: z.string().trim().max(400).optional(),
   returnChannel: ReturnChannelSchema.optional(),
   receivingStoreId: z.string().min(1).optional()
 });
@@ -29,7 +30,8 @@ export const ReceiveQuarantineRequestSchema = z.strictObject({
 
 export const QcDecisionRequestSchema = z.strictObject({
   decision: QcDecisionSchema,
-  inspectedGrossWeightMg: z.number().int().positive().optional()
+  inspectedGrossWeightMg: z.number().int().positive().optional(),
+  adminMessage: z.string().trim().max(500).optional()
 });
 
 export const ReturnItemSchema = z.strictObject({

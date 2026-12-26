@@ -1,5 +1,5 @@
 import { desc } from "drizzle-orm";
-import type { WorkerBindings } from "../../bindings";
+import type { AuthenticatedStaffContext, WorkerBindings } from "../../bindings";
 import { createCoreDb, type CoreDb } from "../../db/core-client";
 import { createOpsDb, type OpsDb } from "../../db/ops-client";
 import { metalRateSnapshots } from "../../db/schema-core";
@@ -12,6 +12,8 @@ import {
 } from "../../integrations/metal-rates/port";
 import { MetalpriceApiAdapter } from "../../integrations/metal-rates/metalpriceapi.adapter";
 import { SecondarySpotAdapter } from "../../integrations/metal-rates/secondary-spot.adapter";
+import { appendAuditLog } from "../../lib/audit-chain";
+import { purgeEdgeAndNotifyStorefront } from "../../lib/edge-cache";
 import { getComplianceConfig, getLatestRateSnapshot } from "./repository";
 
 /** Free tier MetalpriceAPI = 100 requests/month -> default 8h (~90 calls/month). */
@@ -25,6 +27,10 @@ export interface RateSyncDeps {
   readonly nowMs: number;
   /** When set, skip the sync if the latest snapshot is younger than this. */
   readonly minIntervalMs?: number;
+  readonly env?: WorkerBindings;
+  readonly executionCtx?: Pick<ExecutionContext, "waitUntil">;
+  readonly bypassStepGuard?: boolean;
+  readonly forceSync?: boolean;
 }
 
 export interface RateSyncResult {
@@ -32,6 +38,7 @@ export interface RateSyncResult {
   readonly skipped: boolean;
   readonly snapshotId: string | null;
   readonly anomalyKinds: readonly string[];
+  readonly observed999PaisePerGram?: number | null;
 }
 
 interface AnomalyDraft {
@@ -101,8 +108,8 @@ export async function syncMetalRates(deps: RateSyncDeps): Promise<RateSyncResult
     throw new Error("compliance_config is not initialised");
   }
   const last = await getLatestRateSnapshot(core);
-  if (last && last.isManualLock === 1 && last.validUntilMs > nowMs) {
-    return { published: false, skipped: true, snapshotId: null, anomalyKinds: [] };
+  if (!deps.forceSync && last && last.isManualLock === 1 && last.validUntilMs > nowMs) {
+    return { published: false, skipped: true, snapshotId: null, anomalyKinds: [], observed999PaisePerGram: null };
   }
   const [lastAnom] = await ops
     .select({ createdAtMs: rateFeedAnomalies.createdAtMs })
@@ -115,11 +122,13 @@ export async function syncMetalRates(deps: RateSyncDeps): Promise<RateSyncResult
   );
 
   if (
+    !deps.forceSync &&
     deps.minIntervalMs !== undefined &&
+    deps.minIntervalMs > 0 &&
     lastAttemptMs > 0 &&
     nowMs - lastAttemptMs < deps.minIntervalMs
   ) {
-    return { published: false, skipped: true, snapshotId: null, anomalyKinds: [] };
+    return { published: false, skipped: true, snapshotId: null, anomalyKinds: [], observed999PaisePerGram: null };
   }
 
   const [primaryResult, secondaryResult] = await Promise.all([
@@ -161,7 +170,7 @@ export async function syncMetalRates(deps: RateSyncDeps): Promise<RateSyncResult
       indiaDutyBps: config.indiaDutyBps,
       localBullionSpreadBps: config.localBullionSpreadBps,
       minCostFloor999PaisePerGram: config.minCostFloor999PaisePerGram,
-      maxStepChangeBps: config.maxStepChangeBps,
+      maxStepChangeBps: deps.bypassStepGuard ? 1_000_000 : config.maxStepChangeBps,
       maxFeedDivergenceBps: config.maxFeedDivergenceBps
     }
   });
@@ -179,7 +188,13 @@ export async function syncMetalRates(deps: RateSyncDeps): Promise<RateSyncResult
       });
     }
     await recordAnomalies(ops, drafts, nowMs);
-    return { published: false, skipped: false, snapshotId: null, anomalyKinds: drafts.map((d) => d.anomalyKind) };
+    return {
+      published: false,
+      skipped: false,
+      snapshotId: null,
+      anomalyKinds: drafts.map((d) => d.anomalyKind),
+      observed999PaisePerGram: decision.rates.silver999PaisePerGram
+    };
   }
 
   await recordAnomalies(ops, drafts, nowMs);
@@ -200,11 +215,29 @@ export async function syncMetalRates(deps: RateSyncDeps): Promise<RateSyncResult
     createdAtMs: nowMs
   });
 
+  if (deps.env) {
+    try {
+      await purgeEdgeAndNotifyStorefront({
+        env: deps.env,
+        executionCtx: deps.executionCtx,
+        namespaces: ["rates", "catalogue"],
+        revalidate: {
+          tags: ["pricing:metal-rate", "pricing:rates", "catalogue:products"],
+          paths: ["/"]
+        },
+        nowMs
+      });
+    } catch {
+      // Cache revalidation failure must never roll back a published rate snapshot
+    }
+  }
+
   return {
     published: true,
     skipped: false,
     snapshotId,
-    anomalyKinds: drafts.map((d) => d.anomalyKind)
+    anomalyKinds: drafts.map((d) => d.anomalyKind),
+    observed999PaisePerGram: decision.rates.silver999PaisePerGram
   };
 }
 
@@ -227,6 +260,52 @@ export async function syncMetalRatesFromEnv(
     nowMs,
     minIntervalMs: Number.isSafeInteger(parsedInterval) && parsedInterval > 0
       ? parsedInterval
-      : DEFAULT_MIN_INTERVAL_MS
+      : DEFAULT_MIN_INTERVAL_MS,
+    env
   });
+}
+
+/** Admin manual trigger: forces an immediate spot rate fetch bypassing interval/lock guards. */
+export async function triggerAdminSpotSync(args: {
+  readonly env: WorkerBindings;
+  readonly staff: AuthenticatedStaffContext;
+  readonly bypassStepGuard: boolean;
+  readonly requestId: string;
+  readonly executionCtx?: Pick<ExecutionContext, "waitUntil">;
+  readonly nowMs?: number;
+}): Promise<RateSyncResult> {
+  const nowMs = args.nowMs ?? Date.now();
+  const result = await syncMetalRates({
+    core: createCoreDb(args.env),
+    ops: createOpsDb(args.env),
+    primary: args.env.METALPRICE_API_KEY
+      ? new MetalpriceApiAdapter(args.env.METALPRICE_API_KEY)
+      : null,
+    secondary: new SecondarySpotAdapter(),
+    nowMs,
+    minIntervalMs: 0,
+    forceSync: true,
+    bypassStepGuard: args.bypassStepGuard,
+    env: args.env,
+    executionCtx: args.executionCtx
+  });
+
+  await appendAuditLog(args.env.DB_OPS_AUDIT, {
+    actorType: "STAFF",
+    actorId: args.staff.staffId,
+    action: "SPOT_RATE_SYNC_TRIGGERED",
+    entityType: "metal_rate_snapshots",
+    entityId: result.snapshotId ?? "none",
+    after: {
+      published: result.published,
+      snapshotId: result.snapshotId,
+      anomalyKinds: result.anomalyKinds,
+      bypassStepGuard: args.bypassStepGuard,
+      observed999PaisePerGram: result.observed999PaisePerGram ?? null
+    },
+    requestId: args.requestId,
+    nowMs
+  });
+
+  return result;
 }

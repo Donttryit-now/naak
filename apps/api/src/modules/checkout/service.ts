@@ -88,7 +88,7 @@ import {
   evaluatePromotionEligibility,
   resolveCustomerEmailById
 } from "../promotions/eligibility";
-import { resolveMaxCodOrderPaise } from "../shipping/service";
+import { loadEffectiveMaxCodOrderPaise } from "../shipping/service";
 import {
   decryptCheckoutShippingAddress,
   mapCheckoutSessionResponse,
@@ -301,7 +301,7 @@ async function computeCheckoutReadiness(args: {
   readonly quote: PricingQuoteResponse;
 }): Promise<CheckoutReadinessDto> {
   const flags = await loadEffectiveSystemFlags(args.env);
-  const maxCodOrderPaise = resolveMaxCodOrderPaise(args.env);
+  const maxCodOrderPaise = await loadEffectiveMaxCodOrderPaise(args.env, args.db);
   const missing: CheckoutRequirementDto[] = [];
 
   if (!args.shippingAddress) {

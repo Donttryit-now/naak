@@ -6,6 +6,8 @@ import { createAdminApiConfig } from "../../config/api";
 export const STAFF_ACCESS_COOKIE = "sj_staff_at";
 export const STAFF_REFRESH_COOKIE = "sj_staff_rt";
 
+const inflightRefreshes = new Map<string, Promise<StaffAuthSessionResponse>>();
+
 export interface VerifiedStaffSession {
   accessToken: string;
   staff: StaffProfile;
@@ -85,15 +87,24 @@ export async function verifySession(): Promise<VerifiedStaffSession | null> {
   }
 
   try {
-    const refreshed = await staffRefresh(createAdminApiConfig(), refreshToken);
+    let refreshPromise = inflightRefreshes.get(refreshToken);
+    if (!refreshPromise) {
+      refreshPromise = staffRefresh(createAdminApiConfig(), refreshToken)
+        .then((res) => res.data)
+        .finally(() => {
+          inflightRefreshes.delete(refreshToken);
+        });
+      inflightRefreshes.set(refreshToken, refreshPromise);
+    }
+    const refreshedData = await refreshPromise;
     try {
-      await setStaffSessionCookies(refreshed.data);
+      await setStaffSessionCookies(refreshedData);
     } catch {
       // Setting cookies throws inside RSC renders; Route Handlers persist them.
     }
     return {
-      accessToken: refreshed.data.accessToken,
-      staff: refreshed.data.staff,
+      accessToken: refreshedData.accessToken,
+      staff: refreshedData.staff,
     };
   } catch {
     try {

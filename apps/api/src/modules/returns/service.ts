@@ -123,9 +123,10 @@ export async function requestReturn(args: {
   await args.env.DB_CORE.prepare(
     `INSERT INTO returns (
       id, order_id, order_line_id, customer_id, return_channel, receiving_store_id,
-      quantity, reason_code, unboxing_media_r2_key, inspected_gross_weight_mg,
-      quarantine_status, inspected_by_staff_id, created_at_ms, updated_at_ms
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'REQUESTED', NULL, ?, ?)`
+      quantity, reason_code, customer_note, unboxing_media_r2_key, inspected_gross_weight_mg,
+      quarantine_status, inspected_by_staff_id, approval_status, admin_message,
+      approved_by_staff_id, approved_at_ms, created_at_ms, updated_at_ms
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'REQUESTED', NULL, 'PENDING', NULL, NULL, NULL, ?, ?)`
   )
     .bind(
       returnId,
@@ -136,6 +137,7 @@ export async function requestReturn(args: {
       receivingStoreId,
       args.input.qty,
       args.input.reasonCode,
+      args.input.customerNote?.trim() || null,
       nowMs,
       nowMs
     )
@@ -336,11 +338,14 @@ export async function decideReturnQc(args: {
       args.env.DB_CORE.prepare(
         `UPDATE returns
          SET quarantine_status = 'QC_APPROVED_RESTOCKED',
+             approval_status = 'APPROVED',
+             admin_message = COALESCE(?, admin_message),
              inspected_gross_weight_mg = COALESCE(?, inspected_gross_weight_mg),
              inspected_by_staff_id = ?,
              updated_at_ms = ?
          WHERE id = ? AND quarantine_status = 'RETURNED_QUARANTINE'`
       ).bind(
+        args.input.adminMessage?.trim() || null,
         args.input.inspectedGrossWeightMg ?? null,
         args.staffId,
         nowMs,
@@ -372,12 +377,15 @@ export async function decideReturnQc(args: {
     await args.env.DB_CORE.prepare(
       `UPDATE returns
        SET quarantine_status = 'QC_REJECTED',
+           approval_status = 'REJECTED',
+           admin_message = COALESCE(?, admin_message),
            inspected_gross_weight_mg = COALESCE(?, inspected_gross_weight_mg),
            inspected_by_staff_id = ?,
            updated_at_ms = ?
        WHERE id = ? AND quarantine_status = 'RETURNED_QUARANTINE'`
     )
       .bind(
+        args.input.adminMessage?.trim() || null,
         args.input.inspectedGrossWeightMg ?? null,
         args.staffId,
         nowMs,
@@ -395,7 +403,8 @@ export async function decideReturnQc(args: {
     before: { quarantineStatus: row.quarantine_status },
     after: {
       quarantineStatus: nextStatus,
-      decision: args.input.decision
+      decision: args.input.decision,
+      adminMessage: args.input.adminMessage?.trim() || null
     },
     requestId: args.requestId,
     nowMs
@@ -403,4 +412,114 @@ export async function decideReturnQc(args: {
 
   const updated = await findReturnById(args.env.DB_CORE, row.id);
   return mapReturnRowToDto(updated!);
+}
+
+export async function decideReturnRequest(args: {
+  readonly env: WorkerBindings;
+  readonly staffId: string;
+  readonly returnId: string;
+  readonly decision: "APPROVE" | "REJECT";
+  readonly adminMessage?: string;
+  readonly requestId: string;
+  readonly nowMs?: number;
+}) {
+  const nowMs = args.nowMs ?? Date.now();
+  const row = await findReturnById(args.env.DB_CORE, args.returnId);
+  if (!row) {
+    throw new AppError(404, "NOT_FOUND", "Return record not found");
+  }
+  const msg = args.adminMessage?.trim() || null;
+
+  if (args.decision === "APPROVE") {
+    if (row.quarantine_status !== "REQUESTED") {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        `Return cannot be approved from status ${row.quarantine_status}`
+      );
+    }
+    await args.env.DB_CORE.prepare(
+      `UPDATE returns
+       SET approval_status = 'APPROVED',
+           quarantine_status = 'IN_TRANSIT',
+           admin_message = ?,
+           approved_by_staff_id = ?,
+           approved_at_ms = ?,
+           updated_at_ms = ?
+       WHERE id = ? AND quarantine_status = 'REQUESTED'`
+    )
+      .bind(msg, args.staffId, nowMs, nowMs, row.id)
+      .run();
+
+    await appendAuditLog(args.env.DB_OPS_AUDIT, {
+      actorType: "STAFF",
+      actorId: args.staffId,
+      action: "return.approved",
+      entityType: "return",
+      entityId: row.id,
+      before: { quarantineStatus: row.quarantine_status },
+      after: {
+        approvalStatus: "APPROVED",
+        quarantineStatus: "IN_TRANSIT",
+        adminMessage: msg
+      },
+      requestId: args.requestId,
+      nowMs
+    });
+
+    return {
+      id: row.id,
+      approvalStatus: "APPROVED" as const,
+      quarantineStatus: "IN_TRANSIT" as const,
+      adminMessage: msg,
+      approvedAt: new Date(nowMs).toISOString()
+    };
+  }
+
+  if (
+    row.quarantine_status !== "REQUESTED" &&
+    row.quarantine_status !== "IN_TRANSIT"
+  ) {
+    throw new AppError(
+      409,
+      "CONFLICT",
+      `Return cannot be rejected from status ${row.quarantine_status}`
+    );
+  }
+  await args.env.DB_CORE.prepare(
+    `UPDATE returns
+     SET approval_status = 'REJECTED',
+         quarantine_status = 'QC_REJECTED',
+         admin_message = ?,
+         approved_by_staff_id = ?,
+         approved_at_ms = ?,
+         updated_at_ms = ?
+     WHERE id = ? AND quarantine_status IN ('REQUESTED', 'IN_TRANSIT')`
+  )
+    .bind(msg, args.staffId, nowMs, nowMs, row.id)
+    .run();
+
+  await appendAuditLog(args.env.DB_OPS_AUDIT, {
+    actorType: "STAFF",
+    actorId: args.staffId,
+    action: "return.rejected",
+    entityType: "return",
+    entityId: row.id,
+    before: { quarantineStatus: row.quarantine_status },
+    after: {
+      approvalStatus: "REJECTED",
+      quarantineStatus: "QC_REJECTED",
+      adminMessage: msg
+    },
+    requestId: args.requestId,
+    nowMs
+  });
+
+  return {
+    id: row.id,
+    approvalStatus: "REJECTED" as const,
+    quarantineStatus: "QC_REJECTED" as const,
+    adminMessage: msg,
+    approvedAt: new Date(nowMs).toISOString()
+  };
 }

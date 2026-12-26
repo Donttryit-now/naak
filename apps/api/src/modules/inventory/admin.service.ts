@@ -624,3 +624,239 @@ export async function transferAdminInventory(args: {
     auditEntryHash: audit.entryHash
   };
 }
+
+export async function updateAdminTaggedPiece(args: {
+  readonly env: WorkerBindings;
+  readonly db: CoreDb;
+  readonly executionCtx?: Pick<ExecutionContext, "waitUntil">;
+  readonly staff: AuthenticatedStaffContext;
+  readonly pieceId: string;
+  readonly input: {
+    readonly storeId?: string;
+    readonly warehouseBinCode?: string | null;
+    readonly status?: "available" | "written_off";
+  };
+  readonly requestId: string;
+  readonly nowMs?: number;
+}): Promise<{
+  pieceId: string;
+  storeId: string;
+  warehouseBinCode: string | null;
+  status: string;
+  auditEntryHash: string;
+}> {
+  const nowMs = args.nowMs ?? Date.now();
+  const row = await args.env.DB_CORE.prepare(
+    `SELECT pc.id, pc.barcode_tag, pc.product_id, pc.variant_id, pc.store_id,
+            pc.warehouse_bin_code, pc.status, p.slug AS product_slug
+     FROM pieces pc
+     JOIN products p ON p.id = pc.product_id
+     WHERE pc.id = ?
+     LIMIT 1`
+  )
+    .bind(args.pieceId)
+    .first<{
+      id: string;
+      barcode_tag: string;
+      product_id: string;
+      variant_id: string;
+      store_id: string;
+      warehouse_bin_code: string | null;
+      status: string;
+      product_slug: string;
+    }>();
+
+  if (!row) {
+    throw new AppError(404, "NOT_FOUND", "Tagged silver piece was not found");
+  }
+
+  if (
+    args.staff.role === "STORE_MANAGER" &&
+    args.staff.assignedStoreId !== row.store_id
+  ) {
+    throw new AppError(
+      403,
+      "FORBIDDEN",
+      "Store Manager can only manage pieces in their assigned store"
+    );
+  }
+  if (
+    args.staff.role === "STORE_MANAGER" &&
+    args.input.storeId !== undefined &&
+    args.input.storeId !== args.staff.assignedStoreId
+  ) {
+    throw new AppError(
+      403,
+      "FORBIDDEN",
+      "Store Manager cannot transfer pieces outside their assigned store"
+    );
+  }
+
+  if (row.status === "sold" || row.status === "reserved") {
+    throw new AppError(
+      409,
+      "CONFLICT",
+      "Cannot modify a reserved or sold piece"
+    );
+  }
+
+  const nextStoreId = args.input.storeId ?? row.store_id;
+  const nextStatus = args.input.status ?? row.status;
+  const nextBin =
+    args.input.warehouseBinCode !== undefined
+      ? args.input.warehouseBinCode
+      : row.warehouse_bin_code;
+
+  const isTransfer = nextStoreId !== row.store_id;
+  const isStatusChange = nextStatus !== row.status;
+
+  if (isTransfer) {
+    if (row.status !== "available") {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        "Only available pieces can be transferred between stores"
+      );
+    }
+    const targetStore = await args.env.DB_CORE.prepare(
+      `SELECT id, is_active FROM stores WHERE id = ? LIMIT 1`
+    )
+      .bind(nextStoreId)
+      .first<{ id: string; is_active: number }>();
+    if (!targetStore) {
+      throw new AppError(404, "NOT_FOUND", "Destination store was not found");
+    }
+    if (targetStore.is_active !== 1) {
+      throw new AppError(
+        422,
+        "UNPROCESSABLE_ENTITY",
+        "Destination store is inactive"
+      );
+    }
+  }
+
+  if (isStatusChange) {
+    const allowed =
+      (row.status === "available" && nextStatus === "written_off") ||
+      (row.status === "returned_quarantine" &&
+        (nextStatus === "available" || nextStatus === "written_off"));
+    if (!allowed) {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        `Invalid piece status transition from ${row.status} to ${nextStatus}`
+      );
+    }
+  }
+
+  const stmts: D1PreparedStatement[] = [
+    args.env.DB_CORE.prepare(
+      `UPDATE pieces
+       SET store_id = ?, warehouse_bin_code = ?, status = ?, updated_at_ms = ?
+       WHERE id = ?`
+    ).bind(nextStoreId, nextBin, nextStatus, nowMs, row.id)
+  ];
+
+  // Reconcile store inventory_balances atomically
+  if (isTransfer && !isStatusChange) {
+    stmts.push(
+      args.env.DB_CORE.prepare(
+        `UPDATE inventory_balances
+         SET available_qty = MAX(0, available_qty - 1), updated_at_ms = ?
+         WHERE variant_id = ? AND store_id = ?`
+      ).bind(nowMs, row.variant_id, row.store_id)
+    );
+    const destBal = await args.env.DB_CORE.prepare(
+      `SELECT id FROM inventory_balances WHERE variant_id = ? AND store_id = ? LIMIT 1`
+    )
+      .bind(row.variant_id, nextStoreId)
+      .first<{ id: string }>();
+    if (destBal) {
+      stmts.push(
+        args.env.DB_CORE.prepare(
+          `UPDATE inventory_balances
+           SET available_qty = available_qty + 1, updated_at_ms = ?
+           WHERE id = ?`
+        ).bind(nowMs, destBal.id)
+      );
+    } else {
+      stmts.push(
+        args.env.DB_CORE.prepare(
+          `INSERT INTO inventory_balances (
+             id, variant_id, store_id, available_qty, reserved_qty, quarantine_qty, updated_at_ms
+           ) VALUES (?, ?, ?, 1, 0, 0, ?)`
+        ).bind(`inv_${crypto.randomUUID().slice(0, 12)}`, row.variant_id, nextStoreId, nowMs)
+      );
+    }
+  } else if (isStatusChange) {
+    if (row.status === "available" && nextStatus === "written_off") {
+      stmts.push(
+        args.env.DB_CORE.prepare(
+          `UPDATE inventory_balances
+           SET available_qty = MAX(0, available_qty - 1), updated_at_ms = ?
+           WHERE variant_id = ? AND store_id = ?`
+        ).bind(nowMs, row.variant_id, row.store_id)
+      );
+    } else if (row.status === "returned_quarantine" && nextStatus === "available") {
+      stmts.push(
+        args.env.DB_CORE.prepare(
+          `UPDATE inventory_balances
+           SET quarantine_qty = MAX(0, quarantine_qty - 1),
+               available_qty = available_qty + 1,
+               updated_at_ms = ?
+           WHERE variant_id = ? AND store_id = ?`
+        ).bind(nowMs, row.variant_id, row.store_id)
+      );
+    } else if (row.status === "returned_quarantine" && nextStatus === "written_off") {
+      stmts.push(
+        args.env.DB_CORE.prepare(
+          `UPDATE inventory_balances
+           SET quarantine_qty = MAX(0, quarantine_qty - 1), updated_at_ms = ?
+           WHERE variant_id = ? AND store_id = ?`
+        ).bind(nowMs, row.variant_id, row.store_id)
+      );
+    }
+  }
+
+  await args.env.DB_CORE.batch(stmts);
+  await refreshProductCardSummary(args.env.DB_CORE, row.product_id, nowMs);
+
+  const audit = await appendAuditLog(args.env.DB_OPS_AUDIT, {
+    actorType: "STAFF",
+    actorId: args.staff.staffId,
+    action: "PIECE_UPDATED",
+    entityType: "pieces",
+    entityId: row.id,
+    before: {
+      storeId: row.store_id,
+      warehouseBinCode: row.warehouse_bin_code,
+      status: row.status
+    },
+    after: {
+      storeId: nextStoreId,
+      warehouseBinCode: nextBin,
+      status: nextStatus
+    },
+    requestId: args.requestId,
+    nowMs
+  });
+
+  await purgeEdgeAndNotifyStorefront({
+    env: args.env,
+    executionCtx: args.executionCtx,
+    namespaces: ["catalogue"],
+    revalidate: {
+      tags: ["catalogue:products", `product:${row.product_slug}`],
+      paths: ["/", `/products/${row.product_slug}`]
+    },
+    nowMs
+  });
+
+  return {
+    pieceId: row.id,
+    storeId: nextStoreId,
+    warehouseBinCode: nextBin,
+    status: nextStatus,
+    auditEntryHash: audit.entryHash
+  };
+}

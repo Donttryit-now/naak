@@ -1,14 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
-import type { AdminIbjaRateLockRequest } from "@silver/api-contracts";
-import { adminBffErrorResponse } from "@/lib/server/auth/bff";
-import { lockSilverRateAuthorized } from "@/lib/server/dal/admin";
+import { NextRequest } from "next/server";
+import { adminApiProxy } from "@/lib/server/auth/proxy";
+
+export async function GET(req: NextRequest) {
+  return adminApiProxy(req, "/v1/pricing/rates/current", { method: "GET" });
+}
 
 export async function POST(req: NextRequest) {
-  try {
-    const body = (await req.json()) as AdminIbjaRateLockRequest;
-    const res = await lockSilverRateAuthorized(body);
-    return NextResponse.json(res, { status: 200 });
-  } catch (error) {
-    return adminBffErrorResponse(error);
-  }
+  return adminApiProxy(req, "/v1/admin/pricing/rates/ibja-lock", {
+    method: "POST",
+  });
 }
