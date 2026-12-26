@@ -44,7 +44,7 @@
     }
   },
   "vars": {
-    "ALLOW_SEARCH_INDEXING": "false",
+    "ALLOW_SEARCH_INDEXING": "true",
     "API_BASE_URL": "https://api.internal",
     "NEXT_PUBLIC_API_BASE_URL": "",
     "NEXT_PUBLIC_MEDIA_BASE_URL": "/v1/media"

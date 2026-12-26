@@ -26,12 +26,12 @@ export async function generateMetadata({
 
   if (!product) {
     return {
-      title: "Product Not Found | Silver Jewellery",
+      title: "Product Not Found | Shri Gaajanmaa Silver",
     };
   }
 
   return {
-    title: `${product.name} | Silver Jewellery`,
+    title: `${product.name} | Shri Gaajanmaa Silver`,
     description: product.description,
   };
 }

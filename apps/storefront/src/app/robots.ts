@@ -28,20 +28,42 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     };
   }
 
+  const privatePaths = [
+    "/admin",
+    "/admin/",
+    "/api/",
+    "/v1/",
+    "/account",
+    "/checkout",
+    "/cart",
+    "/wishlist",
+  ];
+
+  const aiCrawlers = [
+    "OAI-SearchBot",
+    "GPTBot",
+    "ChatGPT-User",
+    "PerplexityBot",
+    "ClaudeBot",
+    "anthropic-ai",
+    "Google-Extended",
+    "Applebot-Extended",
+  ];
+
   return {
-    rules: {
-      userAgent: "*",
-      allow: "/",
-      disallow: [
-        "/admin",
-        "/admin/",
-        "/api/",
-        "/v1/",
-        "/account",
-        "/checkout",
-        "/cart",
-        "/wishlist",
-      ],
-    },
+    rules: [
+      {
+        userAgent: "*",
+        allow: "/",
+        disallow: privatePaths,
+      },
+      ...aiCrawlers.map((userAgent) => ({
+        userAgent,
+        allow: "/",
+        disallow: privatePaths,
+      })),
+    ],
+    sitemap: "https://shrigaajanmaasilver.com/sitemap.xml",
+    host: "https://shrigaajanmaasilver.com",
   };
 }
