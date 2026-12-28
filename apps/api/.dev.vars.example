@@ -12,6 +12,11 @@ STOREFRONT_REVALIDATE_SECRET=local-dev-revalidate-hmac-secret-change-in-prod-32b
 # R2_ACCESS_KEY_ID=your_r2_s3_access_key_id
 # R2_SECRET_ACCESS_KEY=your_r2_s3_secret_access_key
 # R2_MEDIA_BUCKET_NAME=silver-jewellery-media
+# Optional (GATE-09): Razorpay Standard Web Checkout (primary payment gateway)
+# PAYMENT_GATEWAY=razorpay
+# RAZORPAY_KEY_ID=your_razorpay_key_id
+# RAZORPAY_KEY_SECRET=your_razorpay_key_secret
+# RAZORPAY_WEBHOOK_SECRET=your_razorpay_webhook_secret
 # Optional (GATE-09): Cashfree PG & Transactional Notifications (local tests run offline via simulator)
 # CASHFREE_APP_ID=your_cashfree_app_id
 # CASHFREE_SECRET_KEY=your_cashfree_secret_key

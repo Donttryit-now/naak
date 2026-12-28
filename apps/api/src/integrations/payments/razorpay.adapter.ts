@@ -143,6 +143,14 @@ export class RazorpayAdapter implements PaymentGatewayPort {
   public async createOrder(
     input: CreateGatewayOrderInput
   ): Promise<CreateGatewayOrderResult> {
+    if (!Number.isInteger(input.amountPaise) || input.amountPaise < 100) {
+      throw new AppError(
+        400,
+        "VALIDATION_ERROR",
+        "Razorpay order amount must be at least 100 paise"
+      );
+    }
+
     const payload = {
       amount: input.amountPaise,
       currency: "INR",
@@ -161,6 +169,14 @@ export class RazorpayAdapter implements PaymentGatewayPort {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS)
     });
+
+    if (res.status === 401) {
+      throw new AppError(
+        401,
+        "UNAUTHORIZED",
+        "Razorpay authentication failed"
+      );
+    }
 
     if (!res.ok) {
       throw new Error(`Razorpay createOrder failed with HTTP ${String(res.status)}`);

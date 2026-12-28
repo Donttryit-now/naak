@@ -66,6 +66,38 @@ describe("RazorpayAdapter", () => {
     expect(res.razorpayKeyId).toBe("rzp_test_silver01");
   });
 
+  it("rejects order amounts below 100 paise and maps HTTP 401 auth errors", async () => {
+    const adapter = new RazorpayAdapter(env);
+    await expect(
+      adapter.createOrder({
+        cfOrderId: "rzp_chk_tiny",
+        amountPaise: 99,
+        customerId: "cust_01",
+        customerName: "Priya",
+        customerPhone: "+919381427180",
+        customerEmail: "priya@example.com",
+        expiresAtMs: Date.now() + 18 * 60 * 1000,
+        returnUrl: "https://shrigaajanmaasilver.com/checkout/confirmation",
+        notifyUrl: "https://shrigaajanmaasilver.com/v1/payments/webhooks/razorpay"
+      })
+    ).rejects.toThrow("Razorpay order amount must be at least 100 paise");
+
+    setRazorpayFetchOverride(async () => new Response("{}", { status: 401 }));
+    await expect(
+      adapter.createOrder({
+        cfOrderId: "rzp_chk_unauth",
+        amountPaise: 100,
+        customerId: "cust_01",
+        customerName: "Priya",
+        customerPhone: "+919381427180",
+        customerEmail: "priya@example.com",
+        expiresAtMs: Date.now() + 18 * 60 * 1000,
+        returnUrl: "https://shrigaajanmaasilver.com/checkout/confirmation",
+        notifyUrl: "https://shrigaajanmaasilver.com/v1/payments/webhooks/razorpay"
+      })
+    ).rejects.toThrow("Razorpay authentication failed");
+  });
+
   it("verifies valid and rejects tampered Razorpay Checkout client signatures", async () => {
     const adapter = new RazorpayAdapter(env);
     const sig = await hmacSha256Hex(
