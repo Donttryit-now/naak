@@ -12,6 +12,135 @@ export type AdminMediaUploadPurpose =
 
 const PRIVATE_PREFIXES = ["dispatch/", "hallmarks/", "returns/"];
 
+export const ALLOWED_ADMIN_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+]);
+
+export const MAX_ADMIN_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function extensionForMime(mimeType: string): string {
+  switch (mimeType) {
+    case "image/png":
+      return "png";
+    case "image/webp":
+      return "webp";
+    case "image/avif":
+      return "avif";
+    case "image/jpeg":
+    default:
+      return "jpg";
+  }
+}
+
+export function normalizeImageFile(file: File, fallbackPrefix = "pasted-image"): File {
+  const mime = file.type && ALLOWED_ADMIN_IMAGE_TYPES.has(file.type)
+    ? file.type
+    : "";
+  const rawName = file.name?.trim();
+  if (rawName && /\.(jpe?g|png|webp|avif)$/i.test(rawName)) {
+    return file;
+  }
+  const ext = extensionForMime(mime || "image/png");
+  return new File([file], `${fallbackPrefix}-${Date.now()}.${ext}`, {
+    type: mime || file.type || "image/png",
+  });
+}
+
+export function extractImageFilesFromClipboard(
+  clipboardData: DataTransfer | null | undefined
+): File[] {
+  if (!clipboardData) return [];
+  const files: File[] = [];
+
+  if (clipboardData.items && clipboardData.items.length > 0) {
+    for (const item of Array.from(clipboardData.items)) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const blob = item.getAsFile();
+        if (blob) {
+          files.push(normalizeImageFile(blob, "pasted-image"));
+        }
+      }
+    }
+  }
+
+  if (files.length === 0 && clipboardData.files && clipboardData.files.length > 0) {
+    for (const file of Array.from(clipboardData.files)) {
+      if (file.type.startsWith("image/")) {
+        files.push(normalizeImageFile(file, "pasted-image"));
+      }
+    }
+  }
+
+  return files;
+}
+
+export async function readImageFilesFromSystemClipboard(): Promise<File[]> {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.clipboard ||
+    typeof navigator.clipboard.read !== "function"
+  ) {
+    throw new Error(
+      "Direct clipboard button is not supported in this browser. Click the image box and press Ctrl+V (Cmd+V on Mac)."
+    );
+  }
+  const items = await navigator.clipboard.read();
+  const files: File[] = [];
+  for (const item of items) {
+    const matchedType = item.types.find((t) => ALLOWED_ADMIN_IMAGE_TYPES.has(t));
+    const anyImageType = matchedType ?? item.types.find((t) => t.startsWith("image/"));
+    if (!anyImageType) continue;
+    const blob = await item.getType(anyImageType);
+    const ext = extensionForMime(anyImageType);
+    files.push(
+      new File([blob], `pasted-image-${Date.now()}-${files.length + 1}.${ext}`, {
+        type: anyImageType,
+      })
+    );
+  }
+  return files;
+}
+
+export async function uploadAdminImageFile(
+  rawFile: File,
+  purpose: AdminMediaUploadPurpose
+): Promise<{ r2Key: string; mimeType: string }> {
+  const file = normalizeImageFile(rawFile, "image");
+  if (!ALLOWED_ADMIN_IMAGE_TYPES.has(file.type)) {
+    throw new Error(
+      `Unsupported image format (${file.type || "unknown"}). Paste or upload PNG, JPEG, WebP, or AVIF.`
+    );
+  }
+  if (file.size < 1 || file.size > MAX_ADMIN_IMAGE_BYTES) {
+    throw new Error("Image must be between 1 byte and 5 MB.");
+  }
+
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await fetch(
+    `/admin/api/admin/media/upload?purpose=${encodeURIComponent(purpose)}`,
+    {
+      method: "POST",
+      body: fd,
+    }
+  );
+  const body = (await res.json()) as {
+    r2Key?: string;
+    mimeType?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || !body.r2Key) {
+    throw new Error(body.error?.message ?? "Upload failed.");
+  }
+  return {
+    r2Key: body.r2Key,
+    mimeType: body.mimeType ?? file.type,
+  };
+}
+
 export function resolveAdminMediaPreviewUrl(src: unknown): string | null {
   if (typeof src !== "string") return null;
   const trimmed = src.trim();
@@ -60,7 +189,7 @@ export function ImageInput({
   onChange,
   onUploaded,
   purpose,
-  placeholder = "/images/... or paste URL / upload file",
+  placeholder = "Paste image (Ctrl+V), drop, or enter path",
   compact = false,
   tip,
   disabled = false,
@@ -68,6 +197,7 @@ export function ImageInput({
 }: ImageInputProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [uploadErr, setUploadErr] = useState("");
   const preview = showPreview ? resolveAdminMediaPreviewUrl(value) : null;
   const isPrivateKey =
@@ -80,40 +210,59 @@ export function ImageInput({
     setUploading(true);
     setUploadErr("");
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch(
-        `/admin/api/admin/media/upload?purpose=${encodeURIComponent(purpose)}`,
-        {
-          method: "POST",
-          body: fd,
-        }
-      );
-      const body = (await res.json()) as {
-        r2Key?: string;
-        mimeType?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok || !body.r2Key) {
-        setUploadErr(body.error?.message ?? "Upload failed.");
-        return;
-      }
-      onChange(body.r2Key);
+      const uploaded = await uploadAdminImageFile(file, purpose);
+      onChange(uploaded.r2Key);
       if (onUploaded) {
-        onUploaded({
-          r2Key: body.r2Key,
-          mimeType: body.mimeType ?? file.type,
-        });
+        onUploaded(uploaded);
       }
-    } catch {
-      setUploadErr("Network error while uploading image.");
+    } catch (err) {
+      setUploadErr(
+        err instanceof Error ? err.message : "Network error while uploading image."
+      );
     } finally {
       setUploading(false);
     }
   }
 
+  function handlePaste(e: React.ClipboardEvent) {
+    if (disabled || uploading) return;
+    const files = extractImageFilesFromClipboard(e.clipboardData);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void handleFileChange(files[0]!);
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    if (disabled || uploading) return;
+    const file = Array.from(e.dataTransfer.files).find((f) =>
+      f.type.startsWith("image/")
+    );
+    if (file) {
+      void handleFileChange(file);
+    }
+  }
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: compact ? 4 : 6 }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: compact ? 4 : 6,
+        borderRadius: 6,
+        outline: dragging ? "2px dashed #0b0c10" : undefined,
+        outlineOffset: dragging ? 4 : undefined,
+      }}
+      onPaste={handlePaste}
+      onDragOver={(e) => {
+        if (disabled || uploading) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={handleDrop}
+    >
       {label ? (
         <label
           style={{
@@ -184,7 +333,7 @@ export function ImageInput({
               setUploadErr("");
               onChange(e.target.value);
             }}
-            placeholder={placeholder}
+            placeholder={uploading ? "Uploading pasted image..." : placeholder}
             disabled={disabled || uploading}
             className="admin-input"
             style={{

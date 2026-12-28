@@ -3,9 +3,15 @@
 import { useEffect, useState } from "react";
 import { DataTable } from "../../../components/data-grid/data-table";
 import {
+  extractImageFilesFromClipboard,
   ImageInput,
   resolveAdminMediaPreviewUrl,
 } from "../../../components/ui/image-input";
+import {
+  MultiImageInput,
+  uploadMultipleAdminImages,
+  type UploadedImageItem,
+} from "../../../components/ui/multi-image-input";
 import { InfoBar, InfoTip } from "../../../components/ui/info-bar";
 import { formatInrPaise, formatWeightMg } from "../../../lib/config/api";
 import {
@@ -109,8 +115,10 @@ export function ProductsManager() {
   const [makingVal, setMakingVal] = useState("500");
   const [stoneRupees, setStoneRupees] = useState("0");
   const [initialStock, setInitialStock] = useState("10");
-  const [createImage, setCreateImage] = useState("");
-  const [createImageMime, setCreateImageMime] = useState<ProductImageMime | null>(null);
+  const [createImages, setCreateImages] = useState<UploadedImageItem[]>([]);
+  const [createUploading, setCreateUploading] = useState(false);
+  const [createUploadingCount, setCreateUploadingCount] = useState(0);
+  const [createUploadErr, setCreateUploadErr] = useState("");
   const [createShelfIds, setCreateShelfIds] = useState<string[]>([]);
   const [createGenders, setCreateGenders] = useState<string[]>([]);
   const [createOccasions, setCreateOccasions] = useState<string[]>([]);
@@ -139,6 +147,8 @@ export function ProductsManager() {
   const [newMediaKey, setNewMediaKey] = useState("");
   const [newMediaMime, setNewMediaMime] = useState<ProductImageMime | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
+  const [editUploadingCount, setEditUploadingCount] = useState(0);
+  const [editUploadErr, setEditUploadErr] = useState("");
 
   const editing = editingId
     ? products.find((p) => p.id === editingId) ?? null
@@ -240,8 +250,141 @@ export function ProductsManager() {
     );
     setNewMediaKey("");
     setNewMediaMime(null);
+    setEditUploadErr("");
     setMsg("");
     setErr("");
+  }
+
+  async function handleUploadCreateImages(files: File[]) {
+    if (files.length === 0) return;
+    const remaining = Math.max(0, 16 - createImages.length);
+    const batch = files.slice(0, remaining);
+    if (batch.length === 0) {
+      setCreateUploadErr("Maximum of 16 images reached.");
+      return;
+    }
+    setCreateUploading(true);
+    setCreateUploadingCount(batch.length);
+    setCreateUploadErr("");
+    try {
+      const { uploaded, errors } = await uploadMultipleAdminImages(
+        batch,
+        "PRODUCT_MEDIA"
+      );
+      if (uploaded.length > 0) {
+        setCreateImages((prev) => [...prev, ...uploaded].slice(0, 16));
+      }
+      if (errors.length > 0) {
+        setCreateUploadErr(errors.join(" · "));
+      }
+    } finally {
+      setCreateUploading(false);
+      setCreateUploadingCount(0);
+    }
+  }
+
+  function handleCreateFormPaste(e: React.ClipboardEvent<HTMLFormElement>) {
+    if (creating || createUploading) return;
+    const files = extractImageFilesFromClipboard(e.clipboardData);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void handleUploadCreateImages(files);
+  }
+
+  function handleMoveCreateImage(fromIndex: number, toIndex: number) {
+    setCreateImages((prev) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.length ||
+        toIndex >= prev.length ||
+        fromIndex === toIndex
+      ) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      if (moved) next.splice(toIndex, 0, moved);
+      return next;
+    });
+  }
+
+  function handleSetCreatePrimary(index: number) {
+    handleMoveCreateImage(index, 0);
+  }
+
+  function handleRemoveCreateImage(index: number) {
+    setCreateImages((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  async function handleUploadAndAttachEditImages(files: File[]) {
+    if (!editing || files.length === 0) return;
+    setMediaBusy(true);
+    setEditUploadingCount(files.length);
+    setEditUploadErr("");
+    setMsg("");
+    setErr("");
+    try {
+      const { uploaded, errors } = await uploadMultipleAdminImages(
+        files,
+        "PRODUCT_MEDIA"
+      );
+      const startSortOrder = editing.media.length;
+      let attachedCount = 0;
+      const attachErrors: string[] = [...errors];
+
+      for (let idx = 0; idx < uploaded.length; idx++) {
+        const item = uploaded[idx]!;
+        const res = await fetch(
+          `/admin/api/admin/products/${encodeURIComponent(editing.id)}/media`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              variantId: null,
+              r2Key400w: item.r2Key,
+              r2Key800w: item.r2Key,
+              r2Key1800w: item.r2Key,
+              mimeType: item.mimeType as ProductImageMime,
+              altText: editing.title,
+              blurDataUrl: TINY_WEBP_BLUR,
+              widthPx: 1200,
+              heightPx: 1500,
+              sortOrder: startSortOrder + idx,
+            }),
+          }
+        );
+        const body = (await res.json()) as {
+          error?: { message?: string; issues?: Array<{ path?: string; message?: string }> };
+        };
+        if (!res.ok) {
+          attachErrors.push(formatApiError(body.error, "Failed to attach image."));
+        } else {
+          attachedCount += 1;
+        }
+      }
+
+      if (attachedCount > 0) {
+        setMsg(
+          `Added ${attachedCount} photo${attachedCount === 1 ? "" : "s"} to "${editing.title}" — live on Storefront!`
+        );
+        await load();
+      }
+      if (attachErrors.length > 0) {
+        setEditUploadErr(attachErrors.join(" · "));
+      }
+    } finally {
+      setMediaBusy(false);
+      setEditUploadingCount(0);
+    }
+  }
+
+  function handleEditCardPaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    if (!editing || mediaBusy) return;
+    const files = extractImageFilesFromClipboard(e.clipboardData);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void handleUploadAndAttachEditImages(files);
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -257,7 +400,6 @@ export function ProductsManager() {
       const stonePaise = Math.round(Number(stoneRupees || "0") * 100);
       const cat = categories.find((c) => c.id === categoryId);
       const hsnCode = cat?.defaultHsnCode ?? (purity === "925" ? "711311" : "711411");
-      const trimmedImage = createImage.trim();
 
       const res = await fetch("/admin/api/admin/products", {
         method: "POST",
@@ -291,22 +433,18 @@ export function ProductsManager() {
               sortOrder: 1,
             },
           ],
-          media: trimmedImage
-            ? [
-                {
-                  variantId: null,
-                  r2Key400w: trimmedImage,
-                  r2Key800w: trimmedImage,
-                  r2Key1800w: trimmedImage,
-                  mimeType: createImageMime ?? inferImageMime(trimmedImage),
-                  altText: title.trim(),
-                  blurDataUrl: TINY_WEBP_BLUR,
-                  widthPx: 1200,
-                  heightPx: 1500,
-                  sortOrder: 0,
-                },
-              ]
-            : [],
+          media: createImages.map((img, idx) => ({
+            variantId: null,
+            r2Key400w: img.r2Key,
+            r2Key800w: img.r2Key,
+            r2Key1800w: img.r2Key,
+            mimeType: (img.mimeType as ProductImageMime) || inferImageMime(img.r2Key),
+            altText: title.trim(),
+            blurDataUrl: TINY_WEBP_BLUR,
+            widthPx: 1200,
+            heightPx: 1500,
+            sortOrder: idx,
+          })),
         }),
       });
 
@@ -348,8 +486,8 @@ export function ProductsManager() {
       setSkuTouched(false);
       setSubtitle("");
       setDescription("");
-      setCreateImage("");
-      setCreateImageMime(null);
+      setCreateImages([]);
+      setCreateUploadErr("");
       setCreateShelfIds([]);
       setCreateGenders([]);
       setCreateOccasions([]);
@@ -639,6 +777,7 @@ export function ProductsManager() {
       {editing ? (
         <div
           className="admin-card"
+          onPaste={handleEditCardPaste}
           style={{
             padding: 20,
             display: "flex",
@@ -1096,37 +1235,62 @@ export function ProductsManager() {
                 padding: 12,
                 borderRadius: 8,
                 background: "#fff",
-                border: "1px dashed var(--admin-border)",
+                border: "1px solid var(--admin-border)",
                 display: "flex",
                 flexDirection: "column",
-                gap: 8,
+                gap: 12,
               }}
             >
-              <ImageInput
-                compact
-                label="Add New Photo (becomes PRIMARY immediately)"
-                value={newMediaKey}
-                purpose="PRODUCT_MEDIA"
-                placeholder="/images/... or products/... or upload from device"
-                onChange={(val) => {
-                  setNewMediaKey(val);
-                  setNewMediaMime(null);
-                }}
-                onUploaded={({ r2Key, mimeType }) => {
-                  setNewMediaKey(r2Key);
-                  setNewMediaMime(mimeType as ProductImageMime);
-                  setMsg("Image uploaded to R2. Click 'Add Image' to set it as PRIMARY.");
-                }}
+              <MultiImageInput
+                label="Paste, Drop, or Upload More Photos"
+                tip="Press Ctrl+V anywhere in this Edit panel with a copied image or screenshot — it uploads and attaches to this product immediately."
+                items={editing.media.map((m) => ({
+                  r2Key: m.r2Key400w,
+                  mimeType: inferImageMime(m.r2Key400w),
+                }))}
+                showGrid={false}
+                onUploadFiles={handleUploadAndAttachEditImages}
+                uploading={mediaBusy}
+                uploadingCount={editUploadingCount}
+                maxImages={16}
+                disabled={mediaBusy}
+                error={editUploadErr}
               />
-              <button
-                type="button"
-                disabled={mediaBusy || !newMediaKey.trim()}
-                className="admin-btn-primary"
-                style={{ width: "fit-content", height: 32, fontSize: 12 }}
-                onClick={() => void handleAddGalleryImage()}
+              <div
+                style={{
+                  paddingTop: 10,
+                  borderTop: "1px dashed var(--admin-border)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                }}
               >
-                {mediaBusy ? "Saving..." : "Add Image"}
-              </button>
+                <ImageInput
+                  compact
+                  label="Or add by existing image path (sets as PRIMARY)"
+                  value={newMediaKey}
+                  purpose="PRODUCT_MEDIA"
+                  placeholder="/images/... or products/... or paste image"
+                  onChange={(val) => {
+                    setNewMediaKey(val);
+                    setNewMediaMime(null);
+                  }}
+                  onUploaded={({ r2Key, mimeType }) => {
+                    setNewMediaKey(r2Key);
+                    setNewMediaMime(mimeType as ProductImageMime);
+                    setMsg("Image uploaded to R2. Click 'Add Image' to set it as PRIMARY.");
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={mediaBusy || !newMediaKey.trim()}
+                  className="admin-btn-primary"
+                  style={{ width: "fit-content", height: 32, fontSize: 12 }}
+                  onClick={() => void handleAddGalleryImage()}
+                >
+                  {mediaBusy ? "Saving..." : "Add Image"}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1136,6 +1300,7 @@ export function ProductsManager() {
       {showCreate ? (
         <form
           onSubmit={(e) => void handleCreate(e)}
+          onPaste={handleCreateFormPaste}
           className="admin-card"
           style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}
         >
@@ -1315,20 +1480,19 @@ export function ProductsManager() {
               />
             </label>
           </div>
-          <ImageInput
-            compact
-            label="Primary Product Image (optional — Path or Upload from Device)"
-            value={createImage}
-            purpose="PRODUCT_MEDIA"
-            placeholder="/images/... or products/... or upload from device"
-            onChange={(val) => {
-              setCreateImage(val);
-              setCreateImageMime(null);
-            }}
-            onUploaded={({ r2Key, mimeType }) => {
-              setCreateImage(r2Key);
-              setCreateImageMime(mimeType as ProductImageMime);
-            }}
+          <MultiImageInput
+            label="Product Images"
+            tip="Add up to 16 photos. Paste an image directly with Ctrl+V anywhere in this form (just like pasting in chat), drag & drop, or upload multiple files. The first image marked PRIMARY appears on storefront cards."
+            items={createImages}
+            onUploadFiles={handleUploadCreateImages}
+            onRemove={handleRemoveCreateImage}
+            onSetPrimary={handleSetCreatePrimary}
+            onMove={handleMoveCreateImage}
+            uploading={createUploading}
+            uploadingCount={createUploadingCount}
+            maxImages={16}
+            disabled={creating}
+            error={createUploadErr}
           />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -1428,11 +1592,15 @@ export function ProductsManager() {
           ) : null}
           <button
             type="submit"
-            disabled={creating}
+            disabled={creating || createUploading}
             className="admin-btn-primary"
             style={{ width: "fit-content" }}
           >
-            {creating ? "Creating..." : "Create Product Live"}
+            {createUploading
+              ? "Uploading images..."
+              : creating
+                ? "Creating..."
+                : "Create Product Live"}
           </button>
         </form>
       ) : null}
